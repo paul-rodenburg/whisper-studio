@@ -1,0 +1,100 @@
+using Whisper.net;
+using Whisper.net.LibraryLoader;
+
+namespace WhisperStudio.Speech;
+
+public record Cue(TimeSpan Start, TimeSpan End, string Text, string? Speaker = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public string Timestamp => $"{(int)Start.TotalHours:00}:{Start.Minutes:00}:{Start.Seconds:00}";
+    [System.Text.Json.Serialization.JsonIgnore] public string DisplayText => string.IsNullOrEmpty(Speaker) ? Text : $"{Speaker}: {Text}";
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasSpeaker => !string.IsNullOrEmpty(Speaker);
+}
+
+public sealed class Transcriber : IDisposable
+{
+    private readonly WhisperFactory? factory;
+    private readonly NativeSpeechModel? cohere;
+    private readonly NativeSpeechModel? speakers;
+    private readonly bool parakeet;
+    private readonly string? language;
+
+    public Transcriber(Model model, Device device, string? language, bool identifySpeakers = false)
+    {
+        parakeet = model.IsParakeet;
+        this.language = language;
+        if (model.Family == ModelFamily.Cohere)
+        {
+            cohere = new NativeSpeechModel(model.LocalPath, device);
+            speakers = LoadSpeakers(identifySpeakers, device);
+            return;
+        }
+        RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
+        RuntimeOptions.ParakeetRuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
+        factory = WhisperFactory.FromPath(model.LocalPath, new WhisperFactoryOptions
+        {
+            ModelFamily = parakeet ? WhisperModelFamily.Parakeet : WhisperModelFamily.Whisper,
+            UseGpu = device.IsGpu,
+            GpuDevice = device.Index ?? 0
+        });
+        if (device.IsGpu && (parakeet ? RuntimeOptions.LoadedParakeetLibrary : RuntimeOptions.LoadedLibrary) != RuntimeLibrary.Vulkan)
+        {
+            factory.Dispose();
+            throw new InvalidOperationException("Vulkan failed to load. Update the graphics driver or choose CPU.");
+        }
+        speakers = LoadSpeakers(identifySpeakers, device);
+    }
+
+    private NativeSpeechModel? LoadSpeakers(bool enabled, Device device)
+    {
+        try { return enabled ? new NativeSpeechModel(Model.Speakers.LocalPath, device) : null; }
+        catch { Dispose(); throw; }
+    }
+
+    public Task RunAsync(string path, Action<Cue> emit, Action<TimeSpan> progress, CancellationToken token) =>
+        RunAsync(Media.DecodeAsync(path, token), emit, progress, token);
+
+    public async Task RunAsync(IAsyncEnumerable<AudioWindow> audio, Action<Cue> emit, Action<TimeSpan> progress, CancellationToken token)
+    {
+        var builder = factory?.CreateBuilder();
+        if (builder != null && !parakeet)
+        {
+            builder.WithNoContext();
+            if (language is null) builder.WithLanguageDetection();
+            else builder.WithLanguage(language);
+        }
+        await using var processor = builder?.Build();
+        using var diarizer = speakers?.StartDiarization();
+        var offset = TimeSpan.Zero;
+        await foreach (var window in audio.WithCancellation(token))
+        foreach (var (samples, speaker) in diarizer?.Split(window, offset) ?? [(window.Samples, (string?)null)])
+        {
+            token.ThrowIfCancellationRequested();
+            var length = TimeSpan.FromSeconds((double)samples.Length / Media.Rate);
+            if (samples.Any(s => Math.Abs(s) > 0.0001f))
+            {
+                if (cohere != null)
+                {
+                    foreach (var cue in cohere.Transcribe(samples, language, offset, length, token)) emit(cue with { Speaker = speaker });
+                }
+                else await foreach (var segment in processor!.ProcessAsync(samples, token))
+                {
+                    var text = segment.Text.Trim();
+                    if (text.Length == 0) continue;
+                    var start = segment.Start >= TimeSpan.Zero && segment.Start < length ? segment.Start : TimeSpan.Zero;
+                    var end = segment.End > start && segment.End < length ? segment.End : length;
+                    emit(new Cue(offset + start, offset + end, text, speaker));
+                }
+            }
+            offset += length;
+            progress(offset);
+        }
+        if (offset == TimeSpan.Zero) throw new InvalidDataException("This file has no audio samples.");
+    }
+
+    public void Dispose()
+    {
+        cohere?.Dispose();
+        speakers?.Dispose();
+        factory?.Dispose();
+    }
+}

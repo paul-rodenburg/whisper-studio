@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime.Parakeet.Vulkan" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime.Parakeet" Version="1.9.6" />
+    <!-- The CPU packages also pull in macOS shader sources with overlapping file names. -->
+    <PackageReference Include="Whisper.net.Runtime.Metal" Version="1.9.6" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Whisper.net.Runtime.Parakeet.Metal" Version="1.9.6" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+  <Import Project="Cohere.targets" />
+</Project>

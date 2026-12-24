@@ -1,0 +1,29 @@
+<Project>
+  <!-- speech.cpp ships as a native Windows zip. Pin both the ABI and the archive digest. -->
+  <PropertyGroup>
+    <CohereDir>$(MSBuildThisFileDirectory)..\artifacts\speechcpp-0.20.1</CohereDir>
+    <CohereArchive>$(CohereDir)\runtime.zip</CohereArchive>
+  </PropertyGroup>
+  <Target Name="RestoreCohere" Condition="!Exists('$(CohereDir)\ready')">
+    <MakeDir Directories="$(CohereDir)" />
+    <DownloadFile SourceUrl="https://github.com/nyosegawa/speech.cpp/releases/download/v0.20.1/speech-0.20.1-windows-x64-vulkan.zip"
+                  DestinationFolder="$(CohereDir)" DestinationFileName="runtime.zip" />
+    <VerifyFileHash File="$(CohereArchive)" Algorithm="SHA256" Hash="a90f76ba7594bdb220557a745602df0082bc1742bcba5fee61fd108233b4ffc9" />
+    <Unzip SourceFiles="$(CohereArchive)" DestinationFolder="$(CohereDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.1/LICENSE"
+                  DestinationFolder="$(CohereDir)" DestinationFileName="LICENSE-speech.cpp.txt" />
+    <VerifyFileHash File="$(CohereDir)\LICENSE-speech.cpp.txt" Algorithm="SHA256" Hash="688f8aca0abe167966d277ed00bd594a5a51b028a4fbc1516ff9de7ef05c521a" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/ggml-org/ggml/2e0321200c448d94b3528ff69e432125967a8430/LICENSE"
+                  DestinationFolder="$(CohereDir)" DestinationFileName="LICENSE-ggml.txt" />
+    <VerifyFileHash File="$(CohereDir)\LICENSE-ggml.txt" Algorithm="SHA256" Hash="94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d" />
+    <Touch Files="$(CohereDir)\ready" AlwaysCreate="true" />
+  </Target>
+  <Target Name="IncludeCohere" BeforeTargets="AssignTargetPaths" DependsOnTargets="RestoreCohere">
+    <ItemGroup>
+      <None Include="$(CohereDir)\speech.dll" TargetPath="cohere-speech.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <_CohereDependency Include="$(CohereDir)\ggml*.dll;$(CohereDir)\LICENSE-*.txt" />
+      <None Include="@(_CohereDependency)" TargetPath="%(_CohereDependency.Filename)%(_CohereDependency.Extension)"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

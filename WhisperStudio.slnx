@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Speech/Speech.csproj" />
+  <Project Path="Studio/Studio.csproj" />
+  <Project Path="Tests/Tests.csproj" />
+</Solution>
