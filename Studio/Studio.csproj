@@ -16,6 +16,7 @@
     <AssemblyName>WhisperStudio</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+	<EnableMsixTooling>true</EnableMsixTooling>
     <DefineConstants Condition="'$(SmokeTest)' == 'true'">$(DefineConstants);SMOKE_TEST</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
