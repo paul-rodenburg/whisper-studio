@@ -1,8 +1,18 @@
-# Whisper Studio 1.1.0
+# Whisper Studio 1.2.0
 
 Whisper Studio is a native Windows WinUI 3 application for local audio and video transcription.
 
-## What's new
+## New in 1.2
+
+- Review words with clickable timestamps and confidence markers in Whisper transcripts.
+- Edit subtitle timing, split or merge subtitles, and transcribe a selected range again.
+- Use custom vocabulary, preview audio cleanup, and record system audio with an optional microphone.
+- Save transcription presets, queue files from watch folders, and resume interrupted batches.
+- Find matches in transcript history and save bookmarks with notes.
+- Export Word and Markdown documents, translate transcripts, and generate summaries with a local Ollama model.
+- View the installed version under **Settings → Updates and help**.
+
+## Updates and setup
 
 - **Automatic updates** — Velopack checks GitHub Releases and downloads updates automatically on startup. Review release notes and restart when ready. Settings includes manual checks and a switch to disable automatic updates.
 - **Release notes and getting started** — View the installed version's Markdown notes in Settings. The getting-started guide opens on first launch and after a version change, and can be reopened in Settings.
@@ -36,13 +46,13 @@ Open Settings to check for updates, view release notes or disable automatic chec
 
 ## Build a release
 
-On Windows with the .NET 10 SDK, run `.\build.ps1 -Version 1.1.0`. The script replaces the contents of `artifacts/release/1.1.0`.
+On Windows with the .NET 10 SDK, run `.\build.ps1 -Version 1.2.0`. The script replaces the contents of `artifacts/release/1.2.0`.
 
-Attach these assets to the GitHub release tagged `v1.1.0`.
+Attach these assets to the GitHub release tagged `v1.2.0`.
 
 - `WhisperStudio-win-Setup.exe` for installation
 - `WhisperStudio-win-Portable.zip` for portable use
-- `releases.win.json` and `WhisperStudio-1.1.0-full.nupkg` for in-app updates
+- `releases.win.json` and `WhisperStudio-1.2.0-full.nupkg` for in-app updates
 
 Keep `assets.win.json` for Velopack CLI publishing. `RELEASES` is for legacy Squirrel clients.
 

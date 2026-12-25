@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         if (index < 0) return;
         job.Deletions.Clear();
         string? name = speaker.Length == 0 ? null : speaker;
-        job.Cues[index] = cue with { Text = text, Speaker = name };
+        job.Cues[index] = cue with { Text = text, Words = null, Speaker = name };
         if (rename && cue.HasSpeaker && name != cue.Speaker)
         {
             for (int i = 0; i < job.Cues.Count; i++)
@@ -201,7 +201,7 @@ public sealed partial class MainWindow
         job.Deletions.Clear();
         var result = cue.Text.Remove(offset, Query.Text.Length).Insert(offset, Replacement.Text);
         if (string.IsNullOrWhiteSpace(result)) job.Cues.RemoveAt(index);
-        else job.Cues[index] = cue with { Text = result };
+        else job.Cues[index] = cue with { Text = result, Words = null };
         SaveChanges(job, index, offset + Replacement.Text.Length);
     }
 
@@ -216,7 +216,7 @@ public sealed partial class MainWindow
             var cue = job.Cues[i];
             var result = cue.Text.Replace(Query.Text, Replacement.Text, StringComparison.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(result)) job.Cues.RemoveAt(i);
-            else job.Cues[i] = cue with { Text = result };
+            else job.Cues[i] = cue with { Text = result, Words = null };
         }
         SaveChanges(job);
         if (!Busy && saveWarning == null) StatusLabel.Text = $"{L.Replaced} · {count}";

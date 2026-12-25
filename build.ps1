@@ -1,6 +1,6 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$')]
-    [string]$Version = '1.1.0'
+    [string]$Version = '1.2.0'
 )
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
@@ -17,7 +17,7 @@ try {
     $release = Join-Path $releaseRoot $Version
     dotnet publish Studio/Studio.csproj -c Release -r win-x64 -p:Platform=x64 "-p:Version=$Version" --self-contained true -o $stage
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
-    foreach ($file in 'WhisperStudio.exe','MainWindow.xbf','WhisperStudio.pri','ffmpeg.exe','ffprobe.exe','FFmpeg-LICENSE.txt','ReleaseNotes.md','cohere-speech.dll') {
+    foreach ($file in 'WhisperStudio.exe','MainWindow.xbf','WhisperStudio.pri','ffmpeg.exe','ffprobe.exe','FFmpeg-LICENSE.txt','ReleaseNotes.md','cohere-speech.dll','NAudio.Wasapi.dll') {
         if (!(Test-Path -LiteralPath (Join-Path $stage $file))) { throw "Missing $file" }
     }
     foreach ($directory in $root, $releaseRoot, $release) {

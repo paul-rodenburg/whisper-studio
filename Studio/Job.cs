@@ -6,6 +6,8 @@ namespace WhisperStudio;
 
 public enum Stage { Waiting, Running, Complete, Stopped, Failed }
 
+public record Bookmark(TimeSpan At, string Note);
+
 public sealed class Job(string path) : INotifyPropertyChanged
 {
     public string Path { get; } = path;
@@ -41,6 +43,12 @@ public sealed class Job(string path) : INotifyPropertyChanged
     public string? Error { get; private set; }
     internal record Deletion(int Index, Cue Before, bool Whole);
     internal Stack<Deletion> Deletions { get; } = new();
+    public TimeSpan ResumeAt { get; set; }
+    public string? Profile { get; set; }
+    public long SourceLength { get; set; }
+    public DateTime SourceWriteTime { get; set; }
+    public DateTime LastQueueSave { get; set; }
+    public List<Bookmark> Bookmarks { get; } = [];
     public ObservableCollection<Cue> Cues { get; } = [];
     public event PropertyChangedEventHandler? PropertyChanged;
 

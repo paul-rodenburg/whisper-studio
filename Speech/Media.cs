@@ -47,15 +47,34 @@ public static class Media
         finally { if (started && !process.HasExited) process.Kill(); }
     }
 
-    private static Process StartDecoder(string path)
+    public const string CleanupFilter = "highpass=f=70,afftdn=nf=-28,dynaudnorm=f=250:g=15";
+
+    private static Process StartDecoder(string path, TimeSpan start, TimeSpan? duration, bool cleanup)
     {
         var local = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
         var info = new ProcessStartInfo(File.Exists(local) ? local : "ffmpeg.exe")
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            ArgumentList = { "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file,pipe", "-i", Path.GetFullPath(path),
-                "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1" }
+            ArgumentList = { "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file,pipe" }
         };
+        if (start > TimeSpan.Zero) AddTime("-ss", start);
+        info.ArgumentList.Add("-i");
+        info.ArgumentList.Add(Path.GetFullPath(path));
+        if (duration is { } length) AddTime("-t", length);
+        if (cleanup)
+        {
+            info.ArgumentList.Add("-af");
+            info.ArgumentList.Add(CleanupFilter);
+        }
+        foreach (var argument in new[] { "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1" })
+            info.ArgumentList.Add(argument);
+
+        void AddTime(string option, TimeSpan time)
+        {
+            info.ArgumentList.Add(option);
+            info.ArgumentList.Add(time.TotalSeconds.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         try { return Process.Start(info)!; }
         catch (System.ComponentModel.Win32Exception ex)
         {
@@ -81,9 +100,10 @@ public static class Media
         return cut;
     }
 
-    public static async IAsyncEnumerable<AudioWindow> DecodeAsync(string path, [EnumeratorCancellation] CancellationToken token)
+    public static async IAsyncEnumerable<AudioWindow> DecodeAsync(string path, [EnumeratorCancellation] CancellationToken token,
+        TimeSpan start = default, TimeSpan? duration = null, bool cleanup = false)
     {
-        using var decoder = StartDecoder(path);
+        using var decoder = StartDecoder(path, start, duration, cleanup);
         var errors = decoder.StandardError.ReadToEndAsync();
         try
         {

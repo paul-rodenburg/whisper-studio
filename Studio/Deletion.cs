@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         job.Deletions.Push(new(index, cue, whole));
         selectedSegment = null;
         if (whole) job.Cues.RemoveAt(index);
-        else job.Cues[index] = cue with { Text = remaining };
+        else job.Cues[index] = cue with { Text = remaining, Words = null };
         SaveChanges(job, index);
     }
 
@@ -83,6 +83,7 @@ public sealed partial class MainWindow
         job.Exported = false;
         job.Translate();
         SaveHistory(job);
+        SaveQueue();
         if (Selected != job) return;
         ShowSelected();
         UpdateMatches(row, offset);

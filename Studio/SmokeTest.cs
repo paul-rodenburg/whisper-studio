@@ -123,6 +123,8 @@ public sealed partial class MainWindow
         SelectLanguage(Language.Whisper.First(i => i.Code == "nl"));
         Sidebar.SelectedItem = Sidebar.SettingsItem;
         await Task.Delay(350);
+        UpdateProgressText(() => FormatFinishEstimate(.5, new DateTime(2026, 1, 1, 14, 30, 0)));
+        SetUpdateStatus(() => L.CheckingUpdates);
         for (int i = 0; i < Interfaces.Length; i++)
         {
             var code = Interfaces[i].Code;
@@ -136,6 +138,12 @@ public sealed partial class MainWindow
             if (code is "nl" or "ar") await Capture("settings-" + code);
             foreach (var label in typeof(Labels).GetProperties().Where(p => p.PropertyType == typeof(string)))
                 if (string.IsNullOrWhiteSpace((string?)label.GetValue(L))) throw new Exception($"Missing {code} {label.Name}");
+            if ((string)AutoUpdates.Header != L.AutoUpdateChecks || (string)AutoUpdates.OnContent != L.On ||
+                VersionLabel.Text != L.Format(L.AppVersion, InstalledVersion) ||
+                UpdateStatus.Text != L.CheckingUpdates || !EtaLabel.Text.Contains(L.Format(L.EstimatedFinish,
+                    new DateTime(2026, 1, 1, 14, 30, 0).ToString("t", L.Culture))) ||
+                (code == "nl" && !EtaLabel.Text.Contains("Geschatte eindtijd 14:30")))
+                throw new Exception($"Update or progress localization failed for {code}");
             if (PageTitle.Text != L.Transcribe || (string)ThemePicker.Header != L.Theme ||
                 L.Code != code || SelectedLanguage.Code != "nl" || saved.Language != code ||
                 Root.ActualTheme != saved.Theme || ThemePicker.SelectedIndex != (int)saved.Theme ||
@@ -293,6 +301,104 @@ public sealed partial class MainWindow
         while ((count = await sample.ReadAsync(buffer)) > 0) yield return buffer[..count];
     }
 
+    private async Task TestWorkflowFeaturesAsync()
+    {
+        var path = Path.GetFullPath("artifacts/jfk.wav");
+        var device = (Device)DevicePicker.SelectedItem;
+        var cues = new List<Cue>();
+        using (var engine = new Transcriber(Speech.Model.All[0], device, "en", vocabulary: "United States"))
+            await Task.Run(() => engine.RunAsync(path, cues.Add, _ => { }, default));
+        var words = cues.SelectMany(c => c.Words ?? []).ToArray();
+        if (words.Length < 5 || words.Any(w => w.End <= w.Start || w.Confidence is < 0 or > 1))
+            throw new Exception($"Invalid timed words ({words.Length}).");
+
+        var duration = TimeSpan.FromSeconds(3);
+        int samples = 0;
+        await foreach (var segment in Media.DecodeAsync(path, default, TimeSpan.FromSeconds(2), duration, cleanup: true))
+            samples += segment.Samples.Length;
+        if (Math.Abs(samples - Media.Rate * 3) > 400) throw new Exception($"Unexpected range length {samples}.");
+
+        var cue = new Cue(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4), "Read *this* & write", "Ada", words);
+        string markdown = DocumentExport.Markdown([cue], timestamps: false, speakers: false);
+        if (markdown != "Read \\*this\\* & write") throw new Exception("Markdown export lost escaping or field options.");
+        using var buffer = new MemoryStream(DocumentExport.Word([cue], timestamps: true, speakers: true));
+        using var zip = new System.IO.Compression.ZipArchive(buffer);
+        using var doc = zip.GetEntry("word/document.xml")!.Open();
+        var body = System.Xml.Linq.XDocument.Load(doc);
+        if (!body.Root!.Value.Contains("00:00:01  Ada: Read *this* & write") ||
+            zip.GetEntry("[Content_Types].xml") == null || zip.GetEntry("_rels/.rels") == null)
+            throw new Exception("Invalid DOCX content.");
+
+        var job = new Job(path) { ResumeAt = cue.End, Profile = "profile", Engine = "Whisper" };
+        job.Cues.Add(cue);
+        job.Cues.Add(cue with { Start = cue.End, End = TimeSpan.FromSeconds(8) });
+        job.Bookmarks.Add(new(cue.Start, "Check this later"));
+        jobs.Add(job);
+        SaveQueue();
+        var pending = ReadLocal(QueuePath, Array.Empty<PendingJob>()).Single(p => p.Id == job.Id);
+        if (pending.Cues.Length != 1 || pending.Cues[0].Words?.Length != words.Length ||
+            pending.Position != cue.End || pending.Bookmarks.Single().Note != "Check this later")
+            throw new Exception("Queue checkpoint did not preserve the last committed range.");
+        SaveHistory(job);
+        LoadHistory();
+        if (history.Single(h => h.Id == job.Id).Bookmarks?.Length != 1)
+            throw new Exception("Bookmark not found in history.");
+
+        job.Update(Stage.Complete);
+        Queue.SelectedItem = job;
+        await Task.Delay(150);
+        if (CleanupPreview.IsEnabled == false || ExportButton.IsEnabled == false)
+            throw new Exception("Review and export tools are unavailable.");
+        Lines.ScrollIntoView(job.Cues[0]);
+        await Task.Delay(200);
+        var row = Lines.ContainerFromIndex(0) as Microsoft.UI.Xaml.Controls.ListViewItem;
+        if ((row?.ContentTemplateRoot as Microsoft.UI.Xaml.FrameworkElement)?.FindName("CueTools") is not Microsoft.UI.Xaml.Controls.DropDownButton tools ||
+            tools.Flyout is not Microsoft.UI.Xaml.Controls.MenuFlyout menu ||
+            !ReferenceEquals(menu.Items[0].DataContext, job.Cues[0]))
+            throw new Exception("Subtitle tools did not receive their row data.");
+        job.Cues.Clear();
+        var original = cues.First();
+        var adjacent = new Cue(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(19), "Untouched");
+        job.Cues.Add(original);
+        job.Cues.Add(adjacent);
+        ModelPicker.SelectedItem = Speech.Model.All[0];
+        SelectLanguage(Language.Whisper.First(l => l.Code == "en"));
+        await RetranscribeRange(job, 0, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(10));
+        if (job.Cues.Count < 2 || !ReferenceEquals(job.Cues[^1], adjacent) ||
+            job.Cues.Take(job.Cues.Count - 1).Any(c => c.Start < TimeSpan.FromSeconds(1) || c.End > TimeSpan.FromSeconds(10)) ||
+            ReferenceEquals(job.Cues[0], original))
+            throw new Exception("Retried range did not preserve adjacent cues.");
+
+        var ff = new NAudio.Wave.WaveFormat(48000, 16, 2);
+        var captureBuffer = new NAudio.Wave.BufferedWaveProvider(ff) { ReadFully = false };
+        using (var resampler = new NAudio.Wave.MediaFoundationResampler(captureBuffer, new NAudio.Wave.WaveFormat(16000, 16, 1)))
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var chunk = new byte[19200];
+                captureBuffer.AddSamples(chunk, 0, chunk.Length);
+                var output = new byte[1024];
+                int count, written = 0;
+                while ((count = resampler.Read(output, 0, output.Length)) > 0) written += count;
+                if (written == 0) throw new Exception("Loopback conversion stopped accepting packets.");
+            }
+        }
+        var watchFolder = Path.Combine(dataFolder, "WatchTest", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(watchFolder);
+        var watched = Path.Combine(watchFolder, "incoming.wav");
+        File.Copy(path, watched);
+        studioOptions = studioOptions with { WatchFolder = watchFolder };
+        WatchFolderTick(null, null!);
+        while (scanningFolder) await Task.Delay(20);
+        if (jobs.Any(j => j.Path == watched)) throw new Exception("Watch folder queued an unverified file.");
+        WatchFolderTick(null, null!);
+        while (scanningFolder) await Task.Delay(20);
+        if (jobs.Count(j => j.Path == watched) != 1) throw new Exception("Watch folder did not enqueue a stable file.");
+        ClearQueue(this, null!);
+        SaveQueue();
+        File.AppendAllText("artifacts/smoke.log", "Workflow PASS\n");
+    }
+
     private async Task TestReviewAsync()
     {
         var target = Path.Combine(dataFolder, "Exports", Guid.NewGuid().ToString("N"));
@@ -371,6 +477,11 @@ public sealed partial class MainWindow
             if (Environment.GetCommandLineArgs().Contains("--deletion-only"))
             {
                 await TestDeletionAsync();
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--workflow-only"))
+            {
+                await TestWorkflowFeaturesAsync();
                 return;
             }
             if (Environment.GetCommandLineArgs().Contains("--appearance-only"))

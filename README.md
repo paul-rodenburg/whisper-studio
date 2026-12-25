@@ -57,6 +57,18 @@ The decoder uses the first audio track. MP4, MP3, WAV, FLAC, M4A, MOV, MKV, AAC,
 
 [OpenAI Whisper](https://github.com/openai/whisper) is MIT licensed. [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) is by NVIDIA under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app downloads the converted and quantized Q8_0 model from the [ggml conversion mirrored by Whisper.net](https://huggingface.co/sandrohanea/whisper.net/blob/v5/parakeet/README.md). [Whisper.net](https://github.com/sandrohanea/whisper.net) provides the native CPU and Vulkan runtimes.
 
+## Review and workflow tools
+
+- Open the menu on a subtitle to review its word timings, edit its time range, split or merge it, or add a bookmark. New Whisper transcripts include word confidence and timed playback. Other engines retain segment timestamps.
+- To retranscribe a range, set the model and spoken language in the toolbar, then choose the retranscription action in the subtitle editor. The original segment is replaced after recognition succeeds.
+- Enable **Clean audio** to reduce noise and normalize volume for file transcription. The adjacent play button previews a cleaned excerpt starting at the current playback position.
+- **Record** lets you select the microphone, system audio, or both. Audio capture requires available Windows input and playback devices.
+- **Settings → Transcription workflow** manages Whisper vocabulary, watch folders, presets and the local text model. A watched folder queues files after two scans with the same size and modification time. Start transcription from the queue.
+- Unfinished files return to the queue after restart. Files can resume from their processed audio checkpoint when the source and settings match. Speaker identification restarts the unfinished file to preserve consistent speaker labels.
+- Search History for a phrase and select the result to open the matching segment. Bookmarks and notes are stored with transcript history.
+- The Export menu includes Markdown and Word documents with configurable timestamps and speaker labels. It also offers translation with optional bilingual TXT, SRT or VTT export, and a summary with decisions and action items.
+- Translation and summaries require a running local Ollama installation with a model configured in Settings. Whisper Studio sends text only to Ollama on the local PC.
+
 ## Build and test
 
 Use the .NET 10 SDK on Windows. The build script creates a Velopack installer, portable package and update feed in `artifacts/release/<version>`. Rebuilding clears that version’s output folder. See RELEASE_README.md for the GitHub release assets.

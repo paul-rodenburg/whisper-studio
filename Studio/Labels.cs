@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.ComponentModel;
 using System.Text.Json;
 
@@ -25,6 +26,9 @@ public sealed class Labels : INotifyPropertyChanged
     }
 
     internal string LanguageName(string code, string fallback) => strings.GetValueOrDefault("language." + code, fallback);
+
+    internal CultureInfo Culture => CultureInfo.GetCultureInfo(Code);
+    internal string Format(string template, params object[] arguments) => string.Format(Culture, template, arguments);
 
     private string this[string key] => strings[key];
 
@@ -154,4 +158,78 @@ public sealed class Labels : INotifyPropertyChanged
     public string SubRip => this[nameof(SubRip)];
     public string WebVTT => this[nameof(WebVTT)];
     public string FindTip => this[nameof(FindTip)];
+    public string EstimatingFinish => this[nameof(EstimatingFinish)];
+    public string EstimatedFinish => this[nameof(EstimatedFinish)];
+    public string TranscribedDuration => this[nameof(TranscribedDuration)];
+    public string AppVersion => this[nameof(AppVersion)];
+    public string UpdatesHelp => this[nameof(UpdatesHelp)];
+    public string AutoUpdateChecks => this[nameof(AutoUpdateChecks)];
+    public string CheckUpdates => this[nameof(CheckUpdates)];
+    public string ViewReleaseNotes => this[nameof(ViewReleaseNotes)];
+    public string GettingStarted => this[nameof(GettingStarted)];
+    public string UseVelopackSetup => this[nameof(UseVelopackSetup)];
+    public string CheckingUpdates => this[nameof(CheckingUpdates)];
+    public string UpToDate => this[nameof(UpToDate)];
+    public string UpdateAvailable => this[nameof(UpdateAvailable)];
+    public string UpdateTo => this[nameof(UpdateTo)];
+    public string DownloadUpdate => this[nameof(DownloadUpdate)];
+    public string Later => this[nameof(Later)];
+    public string DownloadingUpdate => this[nameof(DownloadingUpdate)];
+    public string UpdateDownloaded => this[nameof(UpdateDownloaded)];
+    public string UpdateReady => this[nameof(UpdateReady)];
+    public string RestartNow => this[nameof(RestartNow)];
+    public string UpdateFailed => this[nameof(UpdateFailed)];
+    public string ReleaseNotesTitle => this[nameof(ReleaseNotesTitle)];
+    public string NoReleaseNotes => this[nameof(NoReleaseNotes)];
+    public string ReleaseNotesUnavailable => this[nameof(ReleaseNotesUnavailable)];
+    public string GetStarted => this[nameof(GetStarted)];
+    public string OnboardingTranscribe => this[nameof(OnboardingTranscribe)];
+    public string OnboardingReview => this[nameof(OnboardingReview)];
+    public string OnboardingRecord => this[nameof(OnboardingRecord)];
+    public string FeatureTranscriptionworkflow => this[nameof(FeatureTranscriptionworkflow)];
+    public string FeatureVocabularyaudioandwatchfolder => this[nameof(FeatureVocabularyaudioandwatchfolder)];
+    public string FeaturePresets => this[nameof(FeaturePresets)];
+    public string FeatureCleanaudio => this[nameof(FeatureCleanaudio)];
+    public string FeatureBookmarks => this[nameof(FeatureBookmarks)];
+    public string FeaturePreviewaudiocleanup => this[nameof(FeaturePreviewaudiocleanup)];
+    public string FeatureTranslatetranscript => this[nameof(FeatureTranslatetranscript)];
+    public string FeatureSummaryandactionitems => this[nameof(FeatureSummaryandactionitems)];
+    public string FeatureSubtitletools => this[nameof(FeatureSubtitletools)];
+    public string FeatureWordtimingsandconfidence => this[nameof(FeatureWordtimingsandconfidence)];
+    public string FeatureSubtitletimingandretranscription => this[nameof(FeatureSubtitletimingandretranscription)];
+    public string FeatureBookmarkornote => this[nameof(FeatureBookmarkornote)];
+    public string FeatureWorddocumentdocx => this[nameof(FeatureWorddocumentdocx)];
+    public string FeatureMarkdownmd => this[nameof(FeatureMarkdownmd)];
+    public string FeatureIncludetimestamps => this[nameof(FeatureIncludetimestamps)];
+    public string FeatureIncludespeakerlabels => this[nameof(FeatureIncludespeakerlabels)];
+    public string FeatureRecordingsource => this[nameof(FeatureRecordingsource)];
+    public string FeatureMicrophone => this[nameof(FeatureMicrophone)];
+    public string FeatureSystemaudio => this[nameof(FeatureSystemaudio)];
+    public string FeatureSystemaudioandmicrophone => this[nameof(FeatureSystemaudioandmicrophone)];
+    public string FeatureWordreview => this[nameof(FeatureWordreview)];
+    public string FeatureSubtitletiming => this[nameof(FeatureSubtitletiming)];
+    public string FeatureTranscriptionpresets => this[nameof(FeatureTranscriptionpresets)];
+    public string FeatureTranscriptionsettings => this[nameof(FeatureTranscriptionsettings)];
+    public string FeatureTargetlanguage => this[nameof(FeatureTargetlanguage)];
+    public string FeatureIncludeoriginaltext => this[nameof(FeatureIncludeoriginaltext)];
+    public string FeatureTranslate => this[nameof(FeatureTranslate)];
+    public string FeatureGenerate => this[nameof(FeatureGenerate)];
+    public string FeatureNote => this[nameof(FeatureNote)];
+    public string FeatureAction => this[nameof(FeatureAction)];
+    public string FeatureSavetimingandtext => this[nameof(FeatureSavetimingandtext)];
+    public string FeatureSplitattextcursor => this[nameof(FeatureSplitattextcursor)];
+    public string FeatureMergewithnext => this[nameof(FeatureMergewithnext)];
+    public string FeatureRetranscribethistimerange => this[nameof(FeatureRetranscribethistimerange)];
+    public string FeatureWatchfolder => this[nameof(FeatureWatchfolder)];
+    public string FeatureCustomvocabularyforWhisper => this[nameof(FeatureCustomvocabularyforWhisper)];
+    public string FeatureLocalOllamamodel => this[nameof(FeatureLocalOllamamodel)];
+    public string FeatureReducenoiseandnormalizevolume => this[nameof(FeatureReducenoiseandnormalizevolume)];
+    public string FeatureApplypreset => this[nameof(FeatureApplypreset)];
+    public string FeatureSavecurrentsettings => this[nameof(FeatureSavecurrentsettings)];
+    public string FeatureSavedpresets => this[nameof(FeatureSavedpresets)];
+    public string FeatureNameforcurrentsettings => this[nameof(FeatureNameforcurrentsettings)];
+    public string FeatureAudiocleanup => this[nameof(FeatureAudiocleanup)];
+    public string FeaturePlaycleanedpreview => this[nameof(FeaturePlaycleanedpreview)];
+    public string FeatureUsecleanup => this[nameof(FeatureUsecleanup)];
+    public string FeatureSaveMarkdown => this[nameof(FeatureSaveMarkdown)];
 }

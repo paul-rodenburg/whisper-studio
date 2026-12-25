@@ -206,7 +206,12 @@
                                                 <MenuFlyoutItem x:Name="SaveText" Text="{Binding Text, Source={StaticResource Labels}}" Tag=".txt" Click="SaveTranscript"/>
                                                 <MenuFlyoutItem x:Name="SaveSrt" Text="{Binding SubRip, Source={StaticResource Labels}}" Tag=".srt" Click="SaveTranscript"/>
                                                 <MenuFlyoutItem x:Name="SaveVtt" Text="{Binding WebVTT, Source={StaticResource Labels}}" Tag=".vtt" Click="SaveTranscript"/>
+                                                <MenuFlyoutItem x:Name="SaveMarkdown" Text="{Binding FeatureMarkdownmd, Source={StaticResource Labels}}" Tag=".md" Click="SaveTranscript"/>
+                                                <MenuFlyoutItem x:Name="SaveWord" Text="{Binding FeatureWorddocumentdocx, Source={StaticResource Labels}}" Tag=".docx" Click="SaveTranscript"/>
                                                 <MenuFlyoutSeparator/>
+                                                <MenuFlyoutItem Text="{Binding FeatureBookmarks, Source={StaticResource Labels}}" Click="ShowBookmarks"/>
+                                                <MenuFlyoutItem Text="{Binding FeatureTranslatetranscript, Source={StaticResource Labels}}" Click="TranslateTranscript"/>
+                                                <MenuFlyoutItem Text="{Binding FeatureSummaryandactionitems, Source={StaticResource Labels}}" Click="SummarizeTranscript"/>
                                                 <MenuFlyoutItem x:Name="SaveBatch" Text="{Binding ExportAll, Source={StaticResource Labels}}" Click="ExportAll"/>
                                             </MenuFlyout>
                                         </DropDownButton.Flyout>
@@ -248,7 +253,16 @@
                                                     <Button Style="{StaticResource SubtleButtonStyle}" Click="EditCue" Padding="7" ToolTipService.ToolTip="{Binding Edit, Source={StaticResource Labels}}" AutomationProperties.Name="{Binding Edit, Source={StaticResource Labels}}">
                                                         <FontIcon Glyph="&#xE70F;" FontSize="14"/>
                                                     </Button>
-                                                    <Button x:Name="DeleteSegmentButton" Tag="{Binding ElementName=SegmentText}" Click="DeleteSegment" Padding="7"
+                                                    <DropDownButton x:Name="CueTools" Content="⋯" AutomationProperties.Name="{Binding FeatureSubtitletools, Source={StaticResource Labels}}" Padding="4">
+                                                    <DropDownButton.Flyout>
+                                                        <MenuFlyout>
+                                                            <MenuFlyoutItem DataContext="{x:Bind}" Text="{Binding FeatureWordtimingsandconfidence, Source={StaticResource Labels}}" Click="ReviewWords"/>
+                                                            <MenuFlyoutItem DataContext="{x:Bind}" Text="{Binding FeatureSubtitletimingandretranscription, Source={StaticResource Labels}}" Click="SubtitleEdit"/>
+                                                            <MenuFlyoutItem DataContext="{x:Bind}" Text="{Binding FeatureBookmarkornote, Source={StaticResource Labels}}" Click="EditBookmark"/>
+                                                        </MenuFlyout>
+                                                    </DropDownButton.Flyout>
+                                                </DropDownButton>
+                                                <Button x:Name="DeleteSegmentButton" Tag="{Binding ElementName=SegmentText}" Click="DeleteSegment" Padding="7"
                                                             Style="{StaticResource SubtleButtonStyle}" AllowFocusOnInteraction="False"
                                                             ToolTipService.ToolTip="{Binding DeleteSegment, Source={StaticResource Labels}}"
                                                             AutomationProperties.Name="{Binding DeleteSegment, Source={StaticResource Labels}}">
@@ -271,10 +285,18 @@
                         <ProgressBar x:Name="FileProgress" Minimum="0" Maximum="100"/>
                         <TextBlock x:Name="EtaLabel" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
-                    <Grid Grid.Row="2" Padding="26,14,26,16" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                    <Grid Grid.Row="2" Padding="26,14,26,16" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9">
                         <ProgressRing x:Name="BusyRing" Width="16" Height="16" IsActive="False"/>
                         <TextBlock x:Name="StatusLabel" Grid.Column="1" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
-                        <StackPanel Grid.Column="2" Spacing="7" Orientation="Horizontal">
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                            <CheckBox x:Name="CleanAudio" Content="{Binding FeatureCleanaudio, Source={StaticResource Labels}}" MinWidth="0"/>
+                            <Button x:Name="CleanupPreview" Click="PreviewCleanup" Style="{StaticResource SubtleButtonStyle}"
+                                    ToolTipService.ToolTip="{Binding FeaturePreviewaudiocleanup, Source={StaticResource Labels}}"
+                                    AutomationProperties.Name="{Binding FeaturePreviewaudiocleanup, Source={StaticResource Labels}}">
+                                <FontIcon Glyph="&#xE768;" FontSize="14"/>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="7" Orientation="Horizontal" VerticalAlignment="Center">
                             <FontIcon Glyph="&#xE72E;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <TextBlock Text="{Binding Local, Source={StaticResource Labels}}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
@@ -320,13 +342,21 @@
                               HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                     <StackPanel Padding="28,20,28,32">
                         <TextBlock Text="{Binding Settings, Source={StaticResource Labels}}" Style="{StaticResource TitleTextBlockStyle}"/>
-                        <TextBlock Text="Updates and help" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,20,0,10"/>
+                        <TextBlock Text="{Binding FeatureTranscriptionworkflow, Source={StaticResource Labels}}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,20,0,10"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{Binding FeatureVocabularyaudioandwatchfolder, Source={StaticResource Labels}}" Click="WorkflowSettings"/>
+                            <Button Content="{Binding FeaturePresets, Source={StaticResource Labels}}" Click="ManagePresets"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding UpdatesHelp, Source={StaticResource Labels}}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,20,0,10"/>
                         <StackPanel Spacing="10">
-                            <ToggleSwitch x:Name="AutoUpdates" Header="Automatic update checks" Toggled="AutoUpdatesChanged"/>
+                            <TextBlock x:Name="VersionLabel" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <ToggleSwitch x:Name="AutoUpdates" Header="{Binding AutoUpdateChecks, Source={StaticResource Labels}}" OnContent="{Binding On, Source={StaticResource Labels}}" OffContent="{Binding Off, Source={StaticResource Labels}}" Toggled="AutoUpdatesChanged"/>
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Check for updates" Click="CheckUpdatesClick"/>
-                                <Button Content="View release notes" Click="ReleaseNotesClick"/>
-                                <Button Content="Getting started" Click="OnboardingClick"/>
+                                <Button Content="{Binding CheckUpdates, Source={StaticResource Labels}}" Click="CheckUpdatesClick"/>
+                                <Button Content="{Binding ViewReleaseNotes, Source={StaticResource Labels}}" Click="ReleaseNotesClick"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="{Binding GettingStarted, Source={StaticResource Labels}}" Click="OnboardingClick"/>
                                 <HyperlinkButton Content="GitHub" Click="GitHubClick"/>
                             </StackPanel>
                             <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

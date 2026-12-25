@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using WhisperStudio.Speech;
 
 namespace WhisperStudio;
@@ -7,6 +8,7 @@ public sealed partial class MainWindow
 {
     private Microphone? microphone;
     private bool live;
+    private int recordingInput;
     private bool finishingRecording;
     private bool closeAfterRecording;
 
@@ -37,6 +39,15 @@ public sealed partial class MainWindow
     {
         if (live) { StopRecording(); return; }
         if (Busy || download != null) return;
+        var inputs = new ComboBox
+        {
+            Header = L.FeatureRecordingsource,
+            ItemsSource = new[] { L.FeatureMicrophone, L.FeatureSystemaudio, L.FeatureSystemaudioandmicrophone },
+            SelectedIndex = recordingInput
+        };
+        if (await FeatureDialog(L.Record, inputs, L.Record).ShowAsync() != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary ||
+            Busy || download != null) return;
+        recordingInput = inputs.SelectedIndex;
         player.Pause();
         var model = Model;
         var device = (Device)DevicePicker.SelectedItem;
@@ -61,7 +72,7 @@ public sealed partial class MainWindow
             Directory.CreateDirectory(Recordings);
             var path = Path.Combine(Recordings, $"{L.Recording} {DateTime.Now:yyyy-MM-dd HH-mm-ss-fff}.wav");
             var job = new Job(path) { Recording = true, Engine = model.Name };
-            using (var mic = new Microphone(path))
+            using (var mic = new Microphone(path, recordingInput > 0, recordingInput == 2))
             {
                 microphone = mic;
                 mic.Start();

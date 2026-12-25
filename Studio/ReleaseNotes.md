@@ -1,6 +1,16 @@
-# Whisper Studio 1.1.0
+# Whisper Studio 1.2.0
 
-## New features
+## New in 1.2
+
+- Review words with clickable timestamps and confidence markers in Whisper transcripts.
+- Edit subtitle timing, split or merge subtitles, and transcribe a selected range again.
+- Use custom vocabulary, preview audio cleanup, and record system audio with an optional microphone.
+- Save transcription presets, queue files from watch folders, and resume interrupted batches.
+- Find matches in transcript history and save bookmarks with notes.
+- Export Word and Markdown documents, translate transcripts, and generate summaries with a local Ollama model.
+- View the installed version under **Settings → Updates and help**.
+
+## Updates and transcription basics
 - Automatic update checks with Velopack and manual checks in Settings.
 - Markdown release notes and a reusable getting-started guide.
 - Transcription progress and estimated finish time.

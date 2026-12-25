@@ -3,7 +3,7 @@ using Whisper.net.LibraryLoader;
 
 namespace WhisperStudio.Speech;
 
-public record Cue(TimeSpan Start, TimeSpan End, string Text, string? Speaker = null)
+public record Cue(TimeSpan Start, TimeSpan End, string Text, string? Speaker = null, TimedWord[]? Words = null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public string Timestamp => $"{(int)Start.TotalHours:00}:{Start.Minutes:00}:{Start.Seconds:00}";
     [System.Text.Json.Serialization.JsonIgnore] public string DisplayText => string.IsNullOrEmpty(Speaker) ? Text : $"{Speaker}: {Text}";
@@ -17,11 +17,13 @@ public sealed class Transcriber : IDisposable
     private readonly NativeSpeechModel? speakers;
     private readonly bool parakeet;
     private readonly string? language;
+    private readonly string? vocabulary;
 
-    public Transcriber(Model model, Device device, string? language, bool identifySpeakers = false)
+    public Transcriber(Model model, Device device, string? language, bool identifySpeakers = false, string? vocabulary = null)
     {
         parakeet = model.IsParakeet;
         this.language = language;
+        this.vocabulary = vocabulary;
         if (model.Family == ModelFamily.Cohere)
         {
             cohere = new NativeSpeechModel(model.LocalPath, device);
@@ -58,7 +60,8 @@ public sealed class Transcriber : IDisposable
         var builder = factory?.CreateBuilder();
         if (builder != null && !parakeet)
         {
-            builder.WithNoContext();
+            builder.WithNoContext().WithTokenTimestamps().WithProbabilities();
+            if (!string.IsNullOrWhiteSpace(vocabulary)) builder.WithPrompt(vocabulary);
             if (language is null) builder.WithLanguageDetection();
             else builder.WithLanguage(language);
         }
@@ -82,7 +85,8 @@ public sealed class Transcriber : IDisposable
                     if (text.Length == 0) continue;
                     var start = segment.Start >= TimeSpan.Zero && segment.Start < length ? segment.Start : TimeSpan.Zero;
                     var end = segment.End > start && segment.End < length ? segment.End : length;
-                    emit(new Cue(offset + start, offset + end, text, speaker));
+                    var words = parakeet ? null : WordTiming.Read(segment.Tokens, offset, start, end);
+                    emit(new Cue(offset + start, offset + end, text, speaker, words));
                 }
             }
             offset += length;

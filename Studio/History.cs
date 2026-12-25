@@ -8,11 +8,13 @@ using WinRT.Interop;
 
 namespace WhisperStudio;
 
-public sealed record SavedTranscript(Guid Id, string Path, string Engine, DateTimeOffset SavedAt, bool Recording, bool Complete, Cue[] Cues)
+public sealed record SavedTranscript(Guid Id, string Path, string Engine, DateTimeOffset SavedAt, bool Recording, bool Complete, Cue[] Cues, Bookmark[]? Bookmarks = null)
 {
     [JsonIgnore] public string Name => System.IO.Path.GetFileName(Path);
     [JsonIgnore] public string Date => SavedAt.LocalDateTime.ToString("g");
-    [JsonIgnore] public string Preview => (Complete ? "" : L.Partial + " · ") + (Cues.FirstOrDefault()?.DisplayText ?? L.NoSpeech);
+    [JsonIgnore] public Cue? Match { get; init; }
+    [JsonIgnore] public string Preview => (Complete ? "" : L.Partial + " · ") +
+        (Match == null ? Cues.FirstOrDefault()?.DisplayText ?? L.NoSpeech : $"{Match.Timestamp} · {Match.DisplayText}");
 }
 
 public sealed partial class MainWindow
@@ -47,11 +49,11 @@ public sealed partial class MainWindow
     private void SaveHistory(Job job, bool checkpoint = false)
     {
         if (checkpoint && DateTime.UtcNow - job.LastSaved < TimeSpan.FromSeconds(4)) return;
-        if (job.Cues.Count == 0 && !job.Recording && job.Stage != Stage.Complete && job.LastSaved == default) return;
+        if (job.Cues.Count == 0 && !job.Recording && job.Stage != Stage.Complete && job.LastSaved == default && !File.Exists(EntryPath(job.Id))) return;
         try
         {
             WriteJson(EntryPath(job.Id), new SavedTranscript(job.Id, job.Path, job.Engine, DateTimeOffset.Now,
-                job.Recording, job.Stage == Stage.Complete && !job.Partial, job.Cues.ToArray()));
+                job.Recording, job.Stage == Stage.Complete && !job.Partial, job.Cues.ToArray(), job.Bookmarks.ToArray()));
             job.LastSaved = DateTime.UtcNow;
             if (HistoryPage.Visibility == Visibility.Visible) LoadHistory();
         }
@@ -85,14 +87,30 @@ public sealed partial class MainWindow
     private void FilterHistory(object sender, TextChangedEventArgs args)
     {
         var query = HistoryFilter.Text.Trim();
-        var rows = history.Where(h => h.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            h.Cues.Any(c => c.DisplayText.Contains(query, StringComparison.OrdinalIgnoreCase))).OrderByDescending(h => h.SavedAt).ToArray();
+        var rows = history.Select(h => h with { Match = query.Length == 0 ? null : h.Cues.FirstOrDefault(c =>
+                c.DisplayText.Contains(query, StringComparison.OrdinalIgnoreCase)) })
+            .Where(h => query.Length == 0 || h.Match != null || h.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(h => h.SavedAt).ToArray();
         HistoryList.ItemsSource = rows;
         HistoryEmpty.Text = query.Length == 0 ? L.EmptyHistory : L.NoResults;
         HistoryEmpty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void OpenHistory(object sender, ItemClickEventArgs args) => Restore((SavedTranscript)args.ClickedItem);
+    private void OpenHistory(object sender, ItemClickEventArgs args)
+    {
+        var entry = (SavedTranscript)args.ClickedItem;
+        string search = HistoryFilter.Text.Trim();
+        Restore(entry);
+        if (search.Length == 0 || Selected is not Job job) return;
+        var cue = job.Cues.FirstOrDefault(c => c.DisplayText.Contains(search, StringComparison.OrdinalIgnoreCase));
+        if (cue == null) return;
+        Lines.ScrollIntoView(cue);
+        if (player.Source != null) player.PlaybackSession.Position = cue.Start;
+        if (!cue.Text.Contains(search, StringComparison.OrdinalIgnoreCase)) return;
+        FindPanel.Visibility = Visibility.Visible;
+        Query.Text = search;
+        UpdateMatches();
+    }
 
     private void Restore(SavedTranscript entry)
     {
@@ -101,6 +119,7 @@ public sealed partial class MainWindow
         {
             job = new Job(entry.Path) { Id = entry.Id, Engine = entry.Engine, Recording = entry.Recording, Archived = true, Partial = !entry.Complete };
             foreach (var cue in entry.Cues) job.Cues.Add(cue);
+            job.Bookmarks.AddRange(entry.Bookmarks ?? []);
             job.Update(Stage.Complete);
             jobs.Add(job);
         }

@@ -96,6 +96,9 @@ public sealed partial class MainWindow
             if (language.Code != L.Code)
             {
                 ApplyLanguage(language.Code, theme);
+                RefreshVersionLabel();
+                if (progressText != null) EtaLabel.Text = progressText();
+                if (updateStatusText != null) UpdateStatus.Text = updateStatusText();
                 LanguageLabel.Text = SelectedLanguage.Name;
                 foreach (var job in jobs) job.Translate();
                 SyncOptions();

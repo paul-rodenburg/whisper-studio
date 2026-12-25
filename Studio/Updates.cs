@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,8 +20,18 @@ public sealed partial class MainWindow
     private string UpdatePreferences => Path.Combine(dataFolder, "updates.json");
     private sealed record UpdatePreferencesData(bool Automatic = true, string? SeenVersion = null);
     private UpdatePreferencesData updatePreferences = new();
-    private string InstalledVersion => updates.CurrentVersion?.ToString() ??
-        System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.1.0";
+    private string InstalledVersion
+    {
+        get
+        {
+            if (updates.CurrentVersion is { } installed) return installed.ToString();
+            var assembly = typeof(MainWindow).Assembly;
+            var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            return version?.Split('+', 2)[0] ?? assembly.GetName().Version!.ToString(3);
+        }
+    }
+
+    private void RefreshVersionLabel() => VersionLabel.Text = L.Format(L.AppVersion, InstalledVersion);
 
     private void InitializeUpdates()
     {
@@ -30,6 +41,7 @@ public sealed partial class MainWindow
                 updatePreferences = JsonSerializer.Deserialize<UpdatePreferencesData>(File.ReadAllText(UpdatePreferences)) ?? new();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+        RefreshVersionLabel();
         syncingUpdates = true;
         AutoUpdates.IsOn = updatePreferences.Automatic;
         syncingUpdates = false;
@@ -65,51 +77,59 @@ public sealed partial class MainWindow
 
     private async void CheckUpdatesClick(object sender, RoutedEventArgs args) => await CheckUpdatesAsync(true);
 
+    private Func<string>? updateStatusText;
+
+    private void SetUpdateStatus(Func<string> message)
+    {
+        updateStatusText = message;
+        UpdateStatus.Text = message();
+    }
+
     private async Task CheckUpdatesAsync(bool manual)
     {
         if (checkingUpdates || closing) return;
         if (!updates.IsInstalled)
         {
-            if (manual) UpdateStatus.Text = "Install the Velopack setup to enable updates.";
+            if (manual) SetUpdateStatus(() => L.UseVelopackSetup);
             return;
         }
         checkingUpdates = true;
-        UpdateStatus.Text = "Checking for updates…";
+        SetUpdateStatus(() => L.CheckingUpdates);
         try
         {
             var available = await updates.CheckForUpdatesAsync();
-            if (available == null) { UpdateStatus.Text = "You are up to date."; return; }
+            if (available == null) { SetUpdateStatus(() => L.UpToDate); return; }
             var asset = available.TargetFullRelease;
-            UpdateStatus.Text = $"Version {asset.Version} is available.";
+            SetUpdateStatus(() => L.Format(L.UpdateAvailable, asset.Version));
             if (Busy || live || closing) return;
             if (manual)
             {
                 var dialog = new ContentDialog
                 {
-                    XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
-                    Title = $"Update to {asset.Version}",
+                    XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
+                    Title = L.Format(L.UpdateTo, asset.Version),
                     Content = MarkdownView(await FetchNotesAsync(asset.Version.ToString())),
-                    PrimaryButtonText = "Download update", CloseButtonText = "Later"
+                    PrimaryButtonText = L.DownloadUpdate, CloseButtonText = L.Later
                 };
                 if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             }
             if (Busy || live || closing) return;
             await updates.DownloadUpdatesAsync(available, percent =>
-                DispatcherQueue.TryEnqueue(() => UpdateStatus.Text = $"Downloading update · {percent}%"));
-            UpdateStatus.Text = "Update downloaded.";
+                DispatcherQueue.TryEnqueue(() => SetUpdateStatus(() => L.Format(L.DownloadingUpdate, percent / 100d))));
+            SetUpdateStatus(() => L.UpdateDownloaded);
             if (Busy || live || closing) return;
             var restart = new ContentDialog
             {
-                XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = $"Update ready · {asset.Version}",
+                XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection, Title = L.Format(L.UpdateReady, asset.Version),
                 Content = MarkdownView(await FetchNotesAsync(asset.Version.ToString())),
-                PrimaryButtonText = "Restart now", CloseButtonText = "Later"
+                PrimaryButtonText = L.RestartNow, CloseButtonText = L.Later
             };
             if (await restart.ShowAsync() == ContentDialogResult.Primary && !Busy && !live)
                 updates.ApplyUpdatesAndRestart(available);
         }
         catch (Exception ex)
         {
-            UpdateStatus.Text = "Update check failed. " + ex.Message;
+            SetUpdateStatus(() => L.UpdateFailed);
             if (manual && !closing) await ShowError(ex);
         }
         finally { checkingUpdates = false; }
@@ -128,11 +148,11 @@ public sealed partial class MainWindow
             using var response = await NotesClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            return json.RootElement.GetProperty("body").GetString() ?? "No release notes were provided.";
+            return json.RootElement.GetProperty("body").GetString() ?? L.NoReleaseNotes;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
         {
-            return "Release notes are currently unavailable. Visit GitHub to view the release.";
+            return L.ReleaseNotesUnavailable;
         }
     }
 
@@ -204,9 +224,9 @@ public sealed partial class MainWindow
         var version = InstalledVersion;
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
-            Title = $"Release notes · {version}", Content = MarkdownView(await FetchNotesAsync(version)),
-            CloseButtonText = "Close"
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
+            Title = L.Format(L.ReleaseNotesTitle, version), Content = MarkdownView(await FetchNotesAsync(version)),
+            CloseButtonText = L.Close
         };
         await dialog.ShowAsync();
     }
@@ -217,10 +237,10 @@ public sealed partial class MainWindow
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
-            Title = "Getting started",
-            Content = MarkdownView("### Transcribe locally\nAdd audio or video files, choose a model and device, then select Transcribe. Models download on first use.\n\n### Review and export\nSelect timestamps to play audio. Edit or delete text, identify speakers, and export TXT, SRT or VTT. History saves automatically.\n\n### Record and update\nUse Record for live microphone transcription. Settings includes model management, update checks and release notes."),
-            CloseButtonText = "Get started"
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
+            Title = L.GettingStarted,
+            Content = MarkdownView($"### {L.Transcribe}\n{L.OnboardingTranscribe}\n\n### {L.Export}\n{L.OnboardingReview}\n\n### {L.Record}\n{L.OnboardingRecord}"),
+            CloseButtonText = L.GetStarted
         };
         await dialog.ShowAsync();
     }

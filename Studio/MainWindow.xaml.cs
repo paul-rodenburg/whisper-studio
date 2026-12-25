@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
         InitializeReview();
         LoadOptions();
         InitializeModels();
+        InitializeWorkflow();
         Root.Loaded += InitializeDevices;
         AppWindow.Closing += (_, e) =>
         {
@@ -58,6 +59,9 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             closing = true;
+            watchTimer?.Stop();
+            RememberTranscriptionSettings();
+            SaveQueue();
             if (current != null) SaveHistory(current);
             batch?.Cancel();
             download?.Cancel();
@@ -102,6 +106,7 @@ public sealed partial class MainWindow : Window
         int pending = jobs.Count(j => j.Stage != Stage.Complete);
         CountLabel.Text = jobs.Count.ToString();
         EmptyQueue.Visibility = jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        CleanAudio.IsEnabled = !Busy;
         ClearButton.IsEnabled = !Busy && jobs.Count > 0;
         AddButton.IsEnabled = ModelPicker.IsEnabled = DevicePicker.IsEnabled = !Busy;
         LanguagePicker.IsEnabled = !Busy && !Model.IsParakeet;
@@ -122,8 +127,9 @@ public sealed partial class MainWindow : Window
         ReviewJob(job);
         if (Lines.ItemsSource != job?.Cues) Lines.ItemsSource = job?.Cues;
         bool hasText = job?.Cues.Count > 0;
+        CleanupPreview.IsEnabled = !Busy && job != null && File.Exists(job.Path);
         UndoButton.Visibility = job?.Deletions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        CopyButton.IsEnabled = SaveText.IsEnabled = SaveSrt.IsEnabled = SaveVtt.IsEnabled = hasText;
+        CopyButton.IsEnabled = SaveText.IsEnabled = SaveSrt.IsEnabled = SaveVtt.IsEnabled = SaveMarkdown.IsEnabled = SaveWord.IsEnabled = hasText;
         SaveBatch.IsEnabled = !Busy && jobs.Any(j => j.Stage == Stage.Complete && j.Cues.Count > 0);
         ExportButton.IsEnabled = hasText || SaveBatch.IsEnabled;
         Failure.IsOpen = job?.Error != null;
@@ -225,10 +231,22 @@ public sealed partial class MainWindow : Window
         }, token);
         RefreshModels();
         StatusLabel.Text = $"{L.Loading} {model.Name}…";
-        return await Task.Run(() => new Transcriber(model, device, language, speakers), token);
+        string vocabulary = studioOptions.Vocabulary;
+        return await Task.Run(() => new Transcriber(model, device, language, speakers, vocabulary), token);
     }
 
-    private async Task ProcessAudioAsync(Transcriber engine, Job job, IAsyncEnumerable<AudioWindow> audio, CancellationTokenSource source)
+    private Func<string>? progressText;
+
+    private void UpdateProgressText(Func<string> message)
+    {
+        progressText = message;
+        EtaLabel.Text = message();
+    }
+
+    private static string FormatFinishEstimate(double fraction, DateTime finish) =>
+        $"{fraction.ToString("P0", L.Culture)} · {L.Format(L.EstimatedFinish, finish.ToString("t", L.Culture))}";
+
+    private async Task ProcessAudioAsync(Transcriber engine, Job job, IAsyncEnumerable<AudioWindow> audio, CancellationTokenSource source, TimeSpan playbackOffset = default)
     {
         var dispatcher = DispatcherQueue;
         var speakerLabel = L.Speaker;
@@ -238,7 +256,7 @@ public sealed partial class MainWindow : Window
         TranscriptionProgress.Visibility = Visibility.Visible;
         FileProgress.IsIndeterminate = duration == null;
         FileProgress.Value = 0;
-        EtaLabel.Text = "Estimating finish time…";
+        UpdateProgressText(() => L.EstimatingFinish);
         await Task.Run(() => engine.RunAsync(audio,
             cue => dispatcher.TryEnqueue(() =>
             {
@@ -246,25 +264,37 @@ public sealed partial class MainWindow : Window
                 // Keep generated names consistent within a recording, even if the UI language changes.
                 if (cue.Speaker?.StartsWith("Speaker ", StringComparison.Ordinal) == true)
                     cue = cue with { Speaker = speakerLabel + cue.Speaker[7..] };
-                job.Cues.Add(cue);
+                var offset = playbackOffset;
+                job.Cues.Add(cue with { Start = cue.Start + offset, End = cue.End + offset,
+                    Words = cue.Words?.Select(w => w with { Start = w.Start + offset, End = w.End + offset }).ToArray() });
                 SaveHistory(job, checkpoint: true);
                 if (Selected != job) return;
                 ShowSelected();
-                if (selectedSegment == null) Lines.ScrollIntoView(cue);
+                if (selectedSegment == null) Lines.ScrollIntoView(job.Cues[^1]);
             }),
             elapsed => dispatcher.TryEnqueue(() =>
             {
                 if (!closing && job.Stage == Stage.Running)
                 {
-                    job.Update(Stage.Running, elapsed: elapsed);
+                    job.Update(Stage.Running, elapsed: elapsed + playbackOffset);
+                    if (!job.Recording)
+                    {
+                        job.ResumeAt = elapsed + playbackOffset;
+                        if (DateTime.UtcNow - job.LastQueueSave >= TimeSpan.FromSeconds(4))
+                        {
+                            SaveQueue();
+                            job.LastQueueSave = DateTime.UtcNow;
+                        }
+                    }
                     if (duration is { TotalSeconds: > 0 } total && elapsed.TotalSeconds > 0)
                     {
-                        double fraction = Math.Clamp(elapsed.TotalSeconds / total.TotalSeconds, 0, 1);
+                        double fraction = Math.Clamp((elapsed + playbackOffset).TotalSeconds / total.TotalSeconds, 0, 1);
                         FileProgress.Value = fraction * 100;
-                        double remaining = stopwatch.Elapsed.TotalSeconds * (1 - fraction) / fraction;
-                        EtaLabel.Text = $"{fraction:P0} · Estimated finish {DateTime.Now.AddSeconds(remaining):t}";
+                        double remaining = stopwatch.Elapsed.TotalSeconds * Math.Max(0, (total - elapsed - playbackOffset).TotalSeconds) / elapsed.TotalSeconds;
+                        var finish = DateTime.Now.AddSeconds(remaining);
+                        UpdateProgressText(() => FormatFinishEstimate(fraction, finish));
                     }
-                    else EtaLabel.Text = $"Transcribed {elapsed:c}";
+                    else UpdateProgressText(() => L.Format(L.TranscribedDuration, elapsed.ToString("c")));
                 }
             }), source.Token), source.Token);
         source.Token.ThrowIfCancellationRequested();
@@ -286,6 +316,9 @@ public sealed partial class MainWindow : Window
         saveWarning = null;
         var language = SelectedLanguage.Code;
         var device = (Device)DevicePicker.SelectedItem;
+        bool cleanup = CleanAudio.IsChecked == true;
+        RememberTranscriptionSettings();
+        string profile = System.Text.Json.JsonSerializer.Serialize(new { model.RemotePath, language, speakers, cleanup, studioOptions.Vocabulary });
         var work = jobs.Where(j => j.Stage != Stage.Complete).ToArray();
         using var source = new CancellationTokenSource();
         var token = source.Token;
@@ -300,10 +333,23 @@ public sealed partial class MainWindow : Window
                 token.ThrowIfCancellationRequested();
                 if (!jobs.Contains(job)) continue;
                 current = job;
-                if (job.Cues.Count > 0) job.Id = Guid.NewGuid();
+                var media = new FileInfo(job.Path);
+                if (job.Profile != profile || !media.Exists || media.Length != job.SourceLength ||
+                    media.LastWriteTimeUtc != job.SourceWriteTime || speakers)
+                {
+                    if (job.Cues.Count > 0) job.Id = Guid.NewGuid();
+                    job.ResumeAt = TimeSpan.Zero;
+                    job.Cues.Clear();
+                }
+                else
+                {
+                    while (job.Cues.Count > 0 && job.Cues[^1].End > job.ResumeAt) job.Cues.RemoveAt(job.Cues.Count - 1);
+                }
+                job.Profile = profile;
+                job.SourceLength = media.Exists ? media.Length : 0;
+                job.SourceWriteTime = media.Exists ? media.LastWriteTimeUtc : default;
                 job.Engine = model.Name;
                 job.Deletions.Clear();
-                job.Cues.Clear();
                 job.Update(Stage.Running);
                 Queue.SelectedItem = job;
                 Queue.ScrollIntoView(job);
@@ -311,7 +357,8 @@ public sealed partial class MainWindow : Window
                 StatusLabel.Text = $"{L.File} {++i} / {work.Length}  ·  {job.Name}";
                 try
                 {
-                    await ProcessAudioAsync(engine, job, Media.DecodeAsync(job.Path, token), source);
+                    var start = job.ResumeAt;
+                    await ProcessAudioAsync(engine, job, Media.DecodeAsync(job.Path, token, start, cleanup: cleanup), source, start);
                     await FinishJobAsync(job);
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
@@ -320,6 +367,7 @@ public sealed partial class MainWindow : Window
                     SaveHistory(job);
                 }
                 current = null;
+                SaveQueue();
                 ShowSelected();
             }
             var failures = jobs.Count(j => j.Stage == Stage.Failed);
@@ -342,6 +390,7 @@ public sealed partial class MainWindow : Window
             TranscriptionProgress.Visibility = Visibility.Collapsed;
             current = null;
             batch = null;
+            SaveQueue();
             if (!closing) Refresh();
         }
     }
@@ -367,12 +416,26 @@ public sealed partial class MainWindow : Window
         {
             var item = (MenuFlyoutItem)sender;
             string extension = (string)item.Tag;
+            bool timestamps = true, speakers = true;
+            if (extension is ".md" or ".docx")
+            {
+                var timeOption = new CheckBox { Content = L.FeatureIncludetimestamps, IsChecked = true };
+                var speakerOption = new CheckBox { Content = L.FeatureIncludespeakerlabels, IsChecked = true };
+                var options = new StackPanel();
+                options.Children.Add(timeOption);
+                options.Children.Add(speakerOption);
+                if (await FeatureDialog(L.Export, options, L.Save).ShowAsync() != ContentDialogResult.Primary) return;
+                timestamps = timeOption.IsChecked == true;
+                speakers = speakerOption.IsChecked == true;
+            }
             var picker = new FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(job.Name) };
             InitializeWithWindow.Initialize(picker, Handle);
             picker.FileTypeChoices.Add(item.Text, new[] { extension });
             var file = await picker.PickSaveFileAsync();
             if (file == null) return;
-            await FileIO.WriteTextAsync(file, Transcript.Render(job.Cues, extension));
+            if (extension == ".docx") await FileIO.WriteBytesAsync(file, DocumentExport.Word(job.Cues, timestamps, speakers));
+            else await FileIO.WriteTextAsync(file, extension == ".md"
+                ? DocumentExport.Markdown(job.Cues, timestamps, speakers) : Transcript.Render(job.Cues, extension));
             if (!Busy) StatusLabel.Text = $"{L.Saved} · {file.Name}";
         }
         catch (Exception ex) { await ShowError(ex); }

@@ -12,7 +12,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <Product>Whisper Studio</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <RootNamespace>WhisperStudio</RootNamespace>
     <AssemblyName>WhisperStudio</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -27,6 +27,7 @@
   <ItemGroup>
     <PackageReference Include="Markdig" Version="1.8.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4948" />
     <None Update="Strings/LICENSE.unicode" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
