@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         var dispatcher = DispatcherQueue;
         player.MediaFailed += (_, _) => dispatcher.TryEnqueue(() =>
         {
-            if (!closing) PlayerError.Text = "Windows couldn't play this file. You can still read and edit the transcript.";
+            if (!closing) PlayerError.Text = L.CantPlay;
         });
     }
 
@@ -47,7 +47,7 @@ public sealed partial class MainWindow
                 try
                 {
                     if (File.Exists(job.Path)) player.Source = MediaSource.CreateFromUri(new Uri(Path.GetFullPath(job.Path)));
-                    else PlayerError.Text = "The original recording is unavailable.";
+                    else PlayerError.Text = L.Missing;
                 }
                 catch (Exception ex) { PlayerError.Text = ex.Message; }
             }
@@ -70,10 +70,10 @@ public sealed partial class MainWindow
     private async void EditCue(object sender, RoutedEventArgs args)
     {
         if (Selected is not Job job || ((FrameworkElement)sender).DataContext is not Cue cue) return;
-        if (job.Stage == Stage.Running) { StatusLabel.Text = "Finish this recording before editing."; return; }
-        var text = new TextBox { Header = "Transcript", Text = cue.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 96, MaxHeight = 280 };
-        var speaker = new TextBox { Header = "Speaker", Text = cue.Speaker ?? "", PlaceholderText = "Optional name", MaxLength = 100 };
-        var rename = new CheckBox { Content = $"Rename {cue.Speaker} throughout this transcript", IsChecked = true,
+        if (job.Stage == Stage.Running) { StatusLabel.Text = L.Busy; return; }
+        var text = new TextBox { Header = L.Transcript, Text = cue.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 96, MaxHeight = 280 };
+        var speaker = new TextBox { Header = L.Speaker, Text = cue.Speaker ?? "", PlaceholderText = L.NameHint, MaxLength = 100 };
+        var rename = new CheckBox { Content = string.Format(L.Rename, cue.Speaker), IsChecked = true,
             Visibility = cue.HasSpeaker ? Visibility.Visible : Visibility.Collapsed };
         var fields = new StackPanel { Spacing = 12, MinWidth = 340 };
         fields.Children.Add(text);
@@ -81,8 +81,9 @@ public sealed partial class MainWindow
         fields.Children.Add(rename);
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Title = "Edit at " + cue.Timestamp, Content = fields,
-            PrimaryButtonText = "Save", CloseButtonText = "Cancel"
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
+            Title = L.Edit + " · " + cue.Timestamp, Content = fields,
+            PrimaryButtonText = L.Save, CloseButtonText = L.Cancel
         };
         text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(text.Text);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
@@ -93,6 +94,7 @@ public sealed partial class MainWindow
     {
         int index = job.Cues.IndexOf(cue);
         if (index < 0) return;
+        job.Deletions.Clear();
         string? name = speaker.Length == 0 ? null : speaker;
         job.Cues[index] = cue with { Text = text, Speaker = name };
         if (rename && cue.HasSpeaker && name != cue.Speaker)
@@ -100,8 +102,7 @@ public sealed partial class MainWindow
             for (int i = 0; i < job.Cues.Count; i++)
                 if (job.Cues[i].Speaker == cue.Speaker) job.Cues[i] = job.Cues[i] with { Speaker = name };
         }
-        SaveHistory(job);
-        UpdateMatches();
+        SaveChanges(job);
     }
 
     private void ToggleFind(object sender, RoutedEventArgs args)
@@ -152,7 +153,7 @@ public sealed partial class MainWindow
                 }
             }
         }
-        MatchCount.Text = Query.Text.Length == 0 ? "" : "0 matches";
+        MatchCount.Text = Query.Text.Length == 0 ? "" : "0 / 0";
         int start = matches.FindIndex(m => m.Row > row || m.Row == row && m.Offset >= offset);
         if (start >= 0) match = start - 1;
         MoveMatch(1);
@@ -164,7 +165,7 @@ public sealed partial class MainWindow
         match = (match + step + matches.Count) % matches.Count;
         Lines.SelectedIndex = matches[match].Row;
         Lines.ScrollIntoView(Lines.SelectedItem);
-        MatchCount.Text = $"{match + 1} of {matches.Count}";
+        MatchCount.Text = $"{match + 1} / {matches.Count}";
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, HighlightMatch);
     }
 
@@ -197,22 +198,27 @@ public sealed partial class MainWindow
         if (Selected is not Job job || match < 0 || job.Stage == Stage.Running) return;
         var (index, offset) = matches[match];
         var cue = job.Cues[index];
-        job.Cues[index] = cue with { Text = cue.Text.Remove(offset, Query.Text.Length).Insert(offset, Replacement.Text) };
-        SaveHistory(job);
-        UpdateMatches(index, offset + Replacement.Text.Length);
+        job.Deletions.Clear();
+        var result = cue.Text.Remove(offset, Query.Text.Length).Insert(offset, Replacement.Text);
+        if (string.IsNullOrWhiteSpace(result)) job.Cues.RemoveAt(index);
+        else job.Cues[index] = cue with { Text = result };
+        SaveChanges(job, index, offset + Replacement.Text.Length);
     }
 
     private void ReplaceAll(object sender, RoutedEventArgs args)
     {
         if (Selected is not Job job || Query.Text.Length == 0 || job.Stage == Stage.Running) return;
         int count = matches.Count;
-        foreach (int i in matches.Select(m => m.Row).Distinct())
+        if (count == 0) return;
+        job.Deletions.Clear();
+        foreach (int i in matches.Select(m => m.Row).Distinct().OrderDescending())
         {
             var cue = job.Cues[i];
-            job.Cues[i] = cue with { Text = cue.Text.Replace(Query.Text, Replacement.Text, StringComparison.OrdinalIgnoreCase) };
+            var result = cue.Text.Replace(Query.Text, Replacement.Text, StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(result)) job.Cues.RemoveAt(i);
+            else job.Cues[i] = cue with { Text = result };
         }
-        SaveHistory(job);
-        UpdateMatches();
-        if (!Busy && saveWarning == null) StatusLabel.Text = $"Replaced {count} matches";
+        SaveChanges(job);
+        if (!Busy && saveWarning == null) StatusLabel.Text = $"{L.Replaced} · {count}";
     }
 }

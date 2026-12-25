@@ -16,8 +16,6 @@ public sealed partial class ModelRow : UserControl
         InitializeComponent();
         Item = model;
         Title.Text = model.Name;
-        AutomationProperties.SetName(DeleteButton, $"Delete {model.Name}");
-        AutomationProperties.SetName(Progress, $"Downloading {model.Name}");
     }
 
     private void Act(object sender, RoutedEventArgs e) => ActionRequested?.Invoke(Item);
@@ -25,9 +23,11 @@ public sealed partial class ModelRow : UserControl
 
     internal void Update(bool selected, bool locked, bool downloading, int? percent)
     {
+        AutomationProperties.SetName(DeleteButton, $"{L.Delete} {Item.Name}");
+        AutomationProperties.SetName(Progress, $"{L.Downloading} {Item.Name}");
         bool installed = Item.Cached;
-        var state = downloading ? percent.HasValue ? $"Downloading {percent}%" : "Preparing download…"
-            : installed ? "Installed" : "Available to download";
+        var state = downloading ? percent.HasValue ? $"{L.Downloading} {percent}%" : L.Preparing
+            : installed ? L.Installed : L.Available;
         Details.Text = $"{Item.Bytes / 1e6:0} MB  ·  {state}";
         SelectedMark.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         Progress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
@@ -35,7 +35,7 @@ public sealed partial class ModelRow : UserControl
         Progress.Value = percent ?? 0;
         ActionButton.Visibility = (selected || Item == Model.Speakers) && installed && !downloading ? Visibility.Collapsed : Visibility.Visible;
         ActionButton.IsEnabled = downloading || !locked;
-        ActionLabel.Text = downloading ? "Cancel" : installed ? "Use model" : "Download";
+        ActionLabel.Text = downloading ? L.Cancel : installed ? L.Use : L.Download;
         ActionIcon.Glyph = downloading ? "\uE711" : installed ? "\uE73E" : "\uE896";
         AutomationProperties.SetName(ActionButton, $"{ActionLabel.Text} {Item.Name}");
         DeleteButton.Visibility = installed && !downloading ? Visibility.Visible : Visibility.Collapsed;

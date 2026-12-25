@@ -41,37 +41,37 @@
                         IsBackButtonVisible="Collapsed" IsSettingsVisible="True" IsTitleBarAutoPaddingEnabled="False"
                         AlwaysShowHeader="False" SelectionChanged="Navigate">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="TranscribeItem" Content="Transcribe" IsSelected="True">
+                <NavigationViewItem x:Name="TranscribeItem" Content="{Binding Transcribe, Source={StaticResource Labels}}" IsSelected="True">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE720;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="HistoryItem" Content="History">
+                <NavigationViewItem x:Name="HistoryItem" Content="{Binding History, Source={StaticResource Labels}}">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <Grid>
-                <Grid x:Name="Workspace" RowDefinitions="*,Auto" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+                <Grid x:Name="Workspace" RowDefinitions="*,Auto,Auto" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
                     <Grid Padding="26,20,26,0" RowDefinitions="Auto,Auto,*" RowSpacing="16">
-                        <Grid>
-                            <TextBlock Text="Transcribe" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" VerticalAlignment="Center">
-                            <CheckBox x:Name="IdentifySpeakers" Content="Identify speakers" ToolTipService.ToolTip="Label speakers using NVIDIA Nemotron. First use downloads 106 MB."/>
-                            <Button x:Name="RecordButton" Click="RecordClick" ToolTipService.ToolTip="Transcribe your default microphone and save a local WAV recording">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock x:Name="PageTitle" TextWrapping="Wrap" Text="{Binding Transcribe, Source={StaticResource Labels}}" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" VerticalAlignment="Center">
+                            <CheckBox x:Name="IdentifySpeakers" Content="{Binding Identify, Source={StaticResource Labels}}" ToolTipService.ToolTip="{Binding SpeakerTip, Source={StaticResource Labels}}"/>
+                            <Button x:Name="RecordButton" Click="RecordClick" ToolTipService.ToolTip="{Binding MicTip, Source={StaticResource Labels}}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon x:Name="RecordIcon" Glyph="&#xE720;" FontSize="15"/>
-                                    <TextBlock x:Name="RecordText" Text="Record"/>
+                                    <TextBlock x:Name="RecordText"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="AddButton" HorizontalAlignment="Right" VerticalAlignment="Center" Click="AddFiles">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE710;" FontSize="14"/><TextBlock Text="Add files"/>
+                                    <FontIcon Glyph="&#xE710;" FontSize="14"/><TextBlock Text="{Binding Add, Source={StaticResource Labels}}"/>
                                 </StackPanel>
                             </Button>
                             </StackPanel>
                         </Grid>
                         <Grid Grid.Row="1" Style="{StaticResource Card}" Padding="18,14,18,18" ColumnDefinitions="1.1*,0.95*,1.4*,Auto" ColumnSpacing="16">
-                            <ComboBox x:Name="ModelPicker" Header="Model" SelectionChanged="ModelChanged"/>
+                            <ComboBox x:Name="ModelPicker" Header="{Binding Model, Source={StaticResource Labels}}" SelectionChanged="ModelChanged"/>
                             <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Spacing="9">
-                                <TextBlock x:Name="LanguageHeader" Text="Spoken language"/>
+                                <TextBlock x:Name="LanguageHeader" TextWrapping="Wrap" Text="{Binding Spoken, Source={StaticResource Labels}}"/>
                                 <DropDownButton x:Name="LanguagePicker" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                 AutomationProperties.LabeledBy="{Binding ElementName=LanguageHeader}">
                                     <TextBlock x:Name="LanguageLabel" TextTrimming="CharacterEllipsis"/>
@@ -84,16 +84,16 @@
                                             </Flyout.FlyoutPresenterStyle>
                                             <Grid x:Name="LanguagePanel" Width="270" RowDefinitions="Auto,Auto" RowSpacing="6">
                                                 <Grid>
-                                                    <TextBox x:Name="LanguageSearch" PlaceholderText="Search languages" Padding="34,5,8,6"
-                                                             AutomationProperties.Name="Search languages" TextChanged="FilterLanguages"
+                                                    <TextBox x:Name="LanguageSearch" PlaceholderText="{Binding SearchLanguages, Source={StaticResource Labels}}" Padding="34,5,8,6"
+                                                             AutomationProperties.Name="{Binding SearchLanguages, Source={StaticResource Labels}}" TextChanged="FilterLanguages"
                                                              PreviewKeyDown="SearchKeyDown" IsSpellCheckEnabled="False"/>
                                                     <FontIcon Glyph="&#xE721;" FontSize="14" HorizontalAlignment="Left" Margin="11,0,0,0"
                                                               IsHitTestVisible="False" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                                 </Grid>
                                                 <ListView Grid.Row="1" x:Name="LanguageResults" MaxHeight="288" IsItemClickEnabled="True"
-                                                          ItemClick="LanguageClicked" AutomationProperties.Name="Spoken languages"
+                                                          ItemClick="LanguageClicked" AutomationProperties.Name="{Binding Spoken, Source={StaticResource Labels}}"
                                                           DisplayMemberPath="Name"/>
-                                                <TextBlock Grid.Row="1" x:Name="NoLanguages" Text="No matching languages" Padding="12,16"
+                                                <TextBlock Grid.Row="1" x:Name="NoLanguages" Text="{Binding NoLanguages, Source={StaticResource Labels}}" Padding="12,16"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed"
                                                            AutomationProperties.LiveSetting="Polite"/>
                                             </Grid>
@@ -101,27 +101,27 @@
                                     </DropDownButton.Flyout>
                                 </DropDownButton>
                             </StackPanel>
-                            <ComboBox x:Name="DevicePicker" Grid.Column="2" Header="Device"/>
+                            <ComboBox x:Name="DevicePicker" Grid.Column="2" Header="{Binding Device, Source={StaticResource Labels}}"/>
                             <Button x:Name="RunButton" Grid.Column="3" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom"
                                     MinWidth="148" Click="RunOrStop" IsEnabled="False">
                                 <StackPanel Orientation="Horizontal" Spacing="9">
                                     <FontIcon x:Name="RunIcon" Glyph="&#xE768;" FontSize="14"/>
-                                    <TextBlock x:Name="RunText" Text="Transcribe"/>
+                                    <TextBlock x:Name="RunText"/>
                                 </StackPanel>
                             </Button>
                         </Grid>
                         <Grid Grid.Row="2" ColumnDefinitions="0.84*,1.6*" ColumnSpacing="16">
                             <Grid Style="{StaticResource Card}" RowDefinitions="56,1,*,Auto">
-                                <Grid Padding="18,0,10,0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
-                                    <TextBlock Text="File queue" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
+                                <Grid Padding="18,0,10,0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                    <TextBlock Text="{Binding FileQueue, Source={StaticResource Labels}}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
                                     <Border Grid.Column="1" CornerRadius="10" VerticalAlignment="Center" HorizontalAlignment="Left"
                                             Background="{ThemeResource SubtleFillColorSecondaryBrush}" Padding="7,2">
                                         <TextBlock x:Name="CountLabel" Text="0" FontSize="12"/>
                                     </Border>
-                                    <Button x:Name="ClearButton" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Click="ClearQueue" Content="Clear all"/>
+                                    <Button x:Name="ClearButton" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Click="ClearQueue" Content="{Binding Clear, Source={StaticResource Labels}}"/>
                                 </Grid>
                                 <Rectangle Grid.Row="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <ListView Grid.Row="2" x:Name="Queue" Padding="4,8" SelectionChanged="SelectJob" AutomationProperties.Name="File queue">
+                                <ListView Grid.Row="2" x:Name="Queue" Padding="4,8" SelectionChanged="SelectJob" AutomationProperties.Name="{Binding FileQueue, Source={StaticResource Labels}}">
                                     <ListView.ItemContainerStyle>
                                         <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -137,8 +137,8 @@
                                                     <TextBlock Text="{x:Bind Status, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
                                                 <Button Grid.Column="2" IsEnabled="{x:Bind CanRemove, Mode=OneWay}"
-                                                        Style="{StaticResource SubtleButtonStyle}" Click="RemoveJob" ToolTipService.ToolTip="Remove file"
-                                                        AutomationProperties.Name="Remove file" Width="32" Padding="0">
+                                                        Style="{StaticResource SubtleButtonStyle}" Click="RemoveJob" ToolTipService.ToolTip="{Binding Remove, Source={StaticResource Labels}}"
+                                                        AutomationProperties.Name="{Binding Remove, Source={StaticResource Labels}}" Width="32" Padding="0">
                                                     <FontIcon FontSize="12" Glyph="&#xE711;"/>
                                                 </Button>
                                             </Grid>
@@ -164,9 +164,9 @@
                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                         </Grid>
-                                        <TextBlock Text="Drop files here" TextAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
-                                        <TextBlock Text="MP4, MP3, WAV, M4A, FLAC and more" Style="{StaticResource Muted}" FontSize="12"/>
-                                        <HyperlinkButton Content="Browse files" HorizontalAlignment="Center" Click="AddFiles"/>
+                                        <TextBlock Text="{Binding Drop, Source={StaticResource Labels}}" TextWrapping="Wrap" TextAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding More, Source={StaticResource Labels}}" Style="{StaticResource Muted}" FontSize="12"/>
+                                        <HyperlinkButton Content="{Binding Browse, Source={StaticResource Labels}}" HorizontalAlignment="Center" Click="AddFiles"/>
                                     </StackPanel>
                                 </Grid>
                                 <Grid x:Name="PlayerArea" Grid.Row="3" Visibility="Collapsed" Height="155" Background="Black">
@@ -180,27 +180,34 @@
                             </Grid>
                             <Grid Grid.Column="1" RowDefinitions="56,1,Auto,Auto,*" Style="{StaticResource Card}">
                                 <Grid Padding="18,0,14,0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                                    <TextBlock Text="Transcript" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" x:Name="FindButton" Style="{StaticResource SubtleButtonStyle}" Click="ToggleFind" ToolTipService.ToolTip="Find and replace (Ctrl+F)" AutomationProperties.Name="Find and replace">
-                                        <Button.KeyboardAccelerators><KeyboardAccelerator Key="F" Modifiers="Control"/><KeyboardAccelerator Key="H" Modifiers="Control"/></Button.KeyboardAccelerators>
-                                        <FontIcon Glyph="&#xE721;" FontSize="15"/>
-                                    </Button>
+                                    <TextBlock Text="{Binding Transcript, Source={StaticResource Labels}}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                        <Button x:Name="UndoButton" Visibility="Collapsed" Style="{StaticResource SubtleButtonStyle}" Click="UndoDeletion"
+                                                ToolTipService.ToolTip="{Binding UndoDelete, Source={StaticResource Labels}}" AutomationProperties.Name="{Binding UndoDelete, Source={StaticResource Labels}}">
+                                            <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" ScopeOwner="{x:Bind Workspace}"/></Button.KeyboardAccelerators>
+                                            <FontIcon Glyph="&#xE7A7;" FontSize="15"/>
+                                        </Button>
+                                        <Button x:Name="FindButton" Style="{StaticResource SubtleButtonStyle}" Click="ToggleFind" ToolTipService.ToolTip="{Binding FindTip, Source={StaticResource Labels}}" AutomationProperties.Name="{Binding Find, Source={StaticResource Labels}}">
+                                            <Button.KeyboardAccelerators><KeyboardAccelerator Key="F" Modifiers="Control"/><KeyboardAccelerator Key="H" Modifiers="Control"/></Button.KeyboardAccelerators>
+                                            <FontIcon Glyph="&#xE721;" FontSize="15"/>
+                                        </Button>
+                                    </StackPanel>
                                     <Button x:Name="CopyButton" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Click="CopyTranscript">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <FontIcon Glyph="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/>
+                                            <FontIcon Glyph="&#xE8C8;" FontSize="14"/><TextBlock Text="{Binding Copy, Source={StaticResource Labels}}"/>
                                         </StackPanel>
                                     </Button>
                                     <DropDownButton Grid.Column="3" x:Name="ExportButton">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <FontIcon Glyph="&#xE74E;" FontSize="14"/><TextBlock Text="Export"/>
+                                            <FontIcon Glyph="&#xE74E;" FontSize="14"/><TextBlock Text="{Binding Export, Source={StaticResource Labels}}"/>
                                         </StackPanel>
                                         <DropDownButton.Flyout>
                                             <MenuFlyout>
-                                                <MenuFlyoutItem x:Name="SaveText" Text="Text (.txt)" Tag=".txt" Click="SaveTranscript"/>
-                                                <MenuFlyoutItem x:Name="SaveSrt" Text="SubRip subtitles (.srt)" Tag=".srt" Click="SaveTranscript"/>
-                                                <MenuFlyoutItem x:Name="SaveVtt" Text="WebVTT subtitles (.vtt)" Tag=".vtt" Click="SaveTranscript"/>
+                                                <MenuFlyoutItem x:Name="SaveText" Text="{Binding Text, Source={StaticResource Labels}}" Tag=".txt" Click="SaveTranscript"/>
+                                                <MenuFlyoutItem x:Name="SaveSrt" Text="{Binding SubRip, Source={StaticResource Labels}}" Tag=".srt" Click="SaveTranscript"/>
+                                                <MenuFlyoutItem x:Name="SaveVtt" Text="{Binding WebVTT, Source={StaticResource Labels}}" Tag=".vtt" Click="SaveTranscript"/>
                                                 <MenuFlyoutSeparator/>
-                                                <MenuFlyoutItem x:Name="SaveBatch" Text="Export all as text…" Click="ExportAll"/>
+                                                <MenuFlyoutItem x:Name="SaveBatch" Text="{Binding ExportAll, Source={StaticResource Labels}}" Click="ExportAll"/>
                                             </MenuFlyout>
                                         </DropDownButton.Flyout>
                                     </DropDownButton>
@@ -209,19 +216,19 @@
                                 <InfoBar Grid.Row="2" x:Name="Failure" Margin="14,12,14,0" Severity="Error" IsClosable="False"/>
                                 <Grid Grid.Row="3" x:Name="FindPanel" Visibility="Collapsed" RowDefinitions="Auto,Auto" Padding="14,8" RowSpacing="6">
                                     <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                                        <TextBox x:Name="Query" PlaceholderText="Find in transcript" TextChanged="QueryChanged" KeyDown="FindKeyDown"/>
+                                        <TextBox x:Name="Query" PlaceholderText="{Binding Query, Source={StaticResource Labels}}" TextChanged="QueryChanged" KeyDown="FindKeyDown"/>
                                         <TextBlock Grid.Column="1" x:Name="MatchCount" VerticalAlignment="Center" FontSize="12"/>
-                                        <Button Grid.Column="2" Click="PreviousMatch" AutomationProperties.Name="Previous match"><FontIcon FontSize="12" Glyph="&#xE70E;"/></Button>
-                                        <Button Grid.Column="3" Click="NextMatch" AutomationProperties.Name="Next match"><FontIcon FontSize="12" Glyph="&#xE70D;"/></Button>
-                                        <Button Grid.Column="4" Click="ToggleFind" AutomationProperties.Name="Close find"><FontIcon FontSize="12" Glyph="&#xE711;"/></Button>
+                                        <Button Grid.Column="2" Click="PreviousMatch" AutomationProperties.Name="{Binding Prev, Source={StaticResource Labels}}"><FontIcon FontSize="12" Glyph="&#xE70E;"/></Button>
+                                        <Button Grid.Column="3" Click="NextMatch" AutomationProperties.Name="{Binding Next, Source={StaticResource Labels}}"><FontIcon FontSize="12" Glyph="&#xE70D;"/></Button>
+                                        <Button Grid.Column="4" Click="ToggleFind" AutomationProperties.Name="{Binding Close, Source={StaticResource Labels}}"><FontIcon FontSize="12" Glyph="&#xE711;"/></Button>
                                     </Grid>
                                     <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                                        <TextBox x:Name="Replacement" PlaceholderText="Replace with"/>
-                                        <Button Grid.Column="1" Content="Replace" Click="ReplaceOne"/>
-                                        <Button Grid.Column="2" Content="Replace all" Click="ReplaceAll"/>
+                                        <TextBox x:Name="Replacement" PlaceholderText="{Binding With, Source={StaticResource Labels}}"/>
+                                        <Button Grid.Column="1" Content="{Binding Replace, Source={StaticResource Labels}}" Click="ReplaceOne"/>
+                                        <Button Grid.Column="2" Content="{Binding ReplaceAll, Source={StaticResource Labels}}" Click="ReplaceAll"/>
                                     </Grid>
                                 </Grid>
-                                <ListView x:Name="Lines" Grid.Row="4" SelectionMode="Single" IsItemClickEnabled="False" Padding="6,8" AutomationProperties.Name="Transcript segments">
+                                <ListView x:Name="Lines" Grid.Row="4" SelectionMode="Single" IsItemClickEnabled="False" Padding="6,8" AutomationProperties.Name="{Binding Transcript, Source={StaticResource Labels}}">
                                     <ListView.ItemContainerStyle>
                                         <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -231,44 +238,57 @@
                                         <DataTemplate x:DataType="speech:Cue">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Padding="0,8">
                                                 <HyperlinkButton Content="{x:Bind Timestamp}" FontFamily="Consolas" FontSize="13" VerticalAlignment="Top"
-                                                                 Padding="2,4" Click="SeekCue" ToolTipService.ToolTip="Play from here"/>
+                                                                 Padding="2,4" Click="SeekCue" ToolTipService.ToolTip="{Binding Play, Source={StaticResource Labels}}"/>
                                                 <StackPanel Grid.Column="1">
                                                     <TextBlock Text="{x:Bind Speaker}" FontWeight="SemiBold" FontSize="12" Visibility="{x:Bind HasSpeaker}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                                    <TextBlock x:Name="SegmentText" Text="{x:Bind Text}" FontSize="16" LineHeight="24" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                                    <TextBlock x:Name="SegmentText" Text="{x:Bind Text}" FontSize="16" LineHeight="24" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                                               SelectionChanged="SegmentSelectionChanged" Unloaded="SegmentUnloaded" PreviewKeyDown="SegmentKeyDown"/>
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" VerticalAlignment="Top" Click="EditCue" Padding="7" ToolTipService.ToolTip="Edit segment and speaker" AutomationProperties.Name="Edit segment">
-                                                    <FontIcon Glyph="&#xE70F;" FontSize="14"/>
-                                                </Button>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Spacing="2">
+                                                    <Button Style="{StaticResource SubtleButtonStyle}" Click="EditCue" Padding="7" ToolTipService.ToolTip="{Binding Edit, Source={StaticResource Labels}}" AutomationProperties.Name="{Binding Edit, Source={StaticResource Labels}}">
+                                                        <FontIcon Glyph="&#xE70F;" FontSize="14"/>
+                                                    </Button>
+                                                    <Button x:Name="DeleteSegmentButton" Tag="{Binding ElementName=SegmentText}" Click="DeleteSegment" Padding="7"
+                                                            Style="{StaticResource SubtleButtonStyle}" AllowFocusOnInteraction="False"
+                                                            ToolTipService.ToolTip="{Binding DeleteSegment, Source={StaticResource Labels}}"
+                                                            AutomationProperties.Name="{Binding DeleteSegment, Source={StaticResource Labels}}">
+                                                        <FontIcon Glyph="&#xE74D;" FontSize="14"/>
+                                                    </Button>
+                                                </StackPanel>
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
                                 <StackPanel Grid.Row="4" x:Name="EmptyTranscript" VerticalAlignment="Center" Spacing="10" Margin="24">
                                     <FontIcon x:Name="EmptyIcon" Glyph="&#xE8A5;" FontSize="38" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,6"/>
-                                    <TextBlock x:Name="EmptyTitle" Text="No transcript yet" TextAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="EmptyHint" Style="{StaticResource Muted}" Text="Text will appear here as each file is transcribed."/>
+                                    <TextBlock x:Name="EmptyTitle" TextWrapping="Wrap" TextAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="EmptyHint" Style="{StaticResource Muted}"/>
                                 </StackPanel>
                             </Grid>
                         </Grid>
                     </Grid>
-                    <Grid Grid.Row="1" Padding="26,14,26,16" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                    <StackPanel x:Name="TranscriptionProgress" Grid.Row="1" Visibility="Collapsed" Margin="26,8,26,0" Spacing="4">
+                        <ProgressBar x:Name="FileProgress" Minimum="0" Maximum="100"/>
+                        <TextBlock x:Name="EtaLabel" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                    <Grid Grid.Row="2" Padding="26,14,26,16" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                         <ProgressRing x:Name="BusyRing" Width="16" Height="16" IsActive="False"/>
                         <TextBlock x:Name="StatusLabel" Grid.Column="1" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
                         <StackPanel Grid.Column="2" Spacing="7" Orientation="Horizontal">
                             <FontIcon Glyph="&#xE72E;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            <TextBlock Text="Processed on this PC" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Text="{Binding Local, Source={StaticResource Labels}}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
                     </Grid>
                 </Grid>
                 <Grid x:Name="HistoryPage" Visibility="Collapsed" RowDefinitions="Auto,Auto,*" Padding="28,20,28,24" RowSpacing="16">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="History" Style="{StaticResource TitleTextBlockStyle}"/>
-                        <TextBox x:Name="HistoryFilter" Width="270" Grid.Column="1" PlaceholderText="Search recordings and transcripts" TextChanged="FilterHistory"/>
+                        <TextBlock Text="{Binding History, Source={StaticResource Labels}}" Style="{StaticResource TitleTextBlockStyle}"/>
+                        <TextBox x:Name="HistoryFilter" Width="340" Grid.Column="1" PlaceholderText="{Binding HistorySearch, Source={StaticResource Labels}}" TextChanged="FilterHistory"/>
                     </Grid>
-                    <TextBlock Grid.Row="1" Text="Saved on this PC. Select a transcript to review or edit it." Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Grid.Row="1" Text="{Binding HistoryHint, Source={StaticResource Labels}}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <Grid Grid.Row="2" Style="{StaticResource Card}">
-                        <TextBlock x:Name="HistoryEmpty" Text="No transcripts yet" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
-                        <ListView x:Name="HistoryList" Padding="8" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OpenHistory" AutomationProperties.Name="Saved transcripts">
+                        <TextBlock x:Name="HistoryEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+                        <ListView x:Name="HistoryList" Padding="8" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OpenHistory" AutomationProperties.Name="{Binding Transcripts, Source={StaticResource Labels}}">
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -286,7 +306,7 @@
                                             <TextBlock Text="{x:Bind Date}" FontSize="13" HorizontalAlignment="Right"/>
                                             <TextBlock Text="{x:Bind Engine}" FontSize="12" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                         </StackPanel>
-                                        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Click="DeleteHistory" ToolTipService.ToolTip="Delete from history" AutomationProperties.Name="Delete from history">
+                                        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Click="DeleteHistory" ToolTipService.ToolTip="{Binding RemoveHistory, Source={StaticResource Labels}}" AutomationProperties.Name="{Binding RemoveHistory, Source={StaticResource Labels}}">
                                             <FontIcon Glyph="&#xE74D;" FontSize="16"/>
                                         </Button>
                                     </Grid>
@@ -299,29 +319,59 @@
                               VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch"
                               HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                     <StackPanel Padding="28,20,28,32">
-                        <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}"/>
-                        <TextBlock Text="Transcripts" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,20,0,10"/>
+                        <TextBlock Text="{Binding Settings, Source={StaticResource Labels}}" Style="{StaticResource TitleTextBlockStyle}"/>
+                        <TextBlock Text="Updates and help" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,20,0,10"/>
+                        <StackPanel Spacing="10">
+                            <ToggleSwitch x:Name="AutoUpdates" Header="Automatic update checks" Toggled="AutoUpdatesChanged"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Check for updates" Click="CheckUpdatesClick"/>
+                                <Button Content="View release notes" Click="ReleaseNotesClick"/>
+                                <Button Content="Getting started" Click="OnboardingClick"/>
+                                <HyperlinkButton Content="GitHub" Click="GitHubClick"/>
+                            </StackPanel>
+                            <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Appearance, Source={StaticResource Labels}}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,20,0,10"/>
+                        <Grid Style="{StaticResource Card}" Padding="16,12" ColumnDefinitions="*,*" ColumnSpacing="24">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <FontIcon Glyph="&#xE790;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+                                <ComboBox x:Name="ThemePicker" Grid.Column="1" Header="{Binding Theme, Source={StaticResource Labels}}" SelectionChanged="AppearanceChanged"/>
+                            </Grid>
+                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <FontIcon Glyph="&#xE774;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+                                <ComboBox x:Name="InterfacePicker" Grid.Column="1" Header="{Binding UiLanguage, Source={StaticResource Labels}}" DisplayMemberPath="Name" SelectionChanged="AppearanceChanged"/>
+                            </Grid>
+                        </Grid>
+                        <TextBlock Text="{Binding Transcripts, Source={StaticResource Labels}}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,20,0,10"/>
                         <Grid Style="{StaticResource Card}" Padding="16,12" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="Automatic export" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="FolderLabel" Text="Save each finished transcript to a folder" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                                <TextBlock Text="{Binding AutoExport, Source={StaticResource Labels}}" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="FolderLabel" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
                             </StackPanel>
-                            <Button Grid.Column="1" x:Name="ChooseFolder" Content="Choose folder" Click="PickAutoFolder"/>
-                            <ComboBox Grid.Column="2" x:Name="AutoFormat" VerticalAlignment="Center" SelectionChanged="FormatChanged" AutomationProperties.Name="Automatic export format">
+                            <Button Grid.Column="1" x:Name="ChooseFolder" Content="{Binding Folder, Source={StaticResource Labels}}" Click="PickAutoFolder"/>
+                            <ComboBox Grid.Column="2" x:Name="AutoFormat" VerticalAlignment="Center" SelectionChanged="FormatChanged" AutomationProperties.Name="{Binding AutoExport, Source={StaticResource Labels}}">
                                 <x:String>TXT</x:String><x:String>SRT</x:String><x:String>VTT</x:String>
                             </ComboBox>
-                            <ToggleSwitch Grid.Column="3" x:Name="AutoExport" Toggled="AutoToggled" AutomationProperties.Name="Automatic export" MinWidth="0"/>
+                            <ToggleSwitch Grid.Column="3" x:Name="AutoExport" OnContent="{Binding On, Source={StaticResource Labels}}" OffContent="{Binding Off, Source={StaticResource Labels}}" Toggled="AutoToggled" AutomationProperties.Name="{Binding AutoExport, Source={StaticResource Labels}}" MinWidth="0"/>
                         </Grid>
-                        <TextBlock Text="Transcripts and microphone recordings are saved to History on this PC, even when automatic export is off."
+                        <TextBlock Text="{Binding KeepHistory, Source={StaticResource Labels}}"
                                    TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" Margin="2,8,2,0"/>
                         <Grid ColumnDefinitions="*,Auto" Margin="0,24,0,6">
-                            <TextBlock Text="Speech models" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <TextBlock Text="{Binding Models, Source={StaticResource Labels}}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                       VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <FontIcon Glyph="&#xEDA2;" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                <TextBlock x:Name="StorageSummary" Style="{StaticResource Muted}" FontSize="13"/>
+                                <TextBlock x:Name="StorageSummary" VerticalAlignment="Center" Style="{StaticResource Muted}" FontSize="13"/>
+                                <Button x:Name="ModelsFolderButton" Click="OpenModelsFolder" Margin="8,0,0,0"
+                                        AutomationProperties.Name="{Binding OpenModelsFolder, Source={StaticResource Labels}}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE8B7;" FontSize="15"/>
+                                        <TextBlock Text="{Binding OpenModelsFolder, Source={StaticResource Labels}}"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="Download models to this PC and choose one for transcription."
+                        <TextBlock Text="{Binding ModelsHint, Source={StaticResource Labels}}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                         <InfoBar x:Name="ModelsNotice" Margin="0,12,0,0" Severity="Informational" IsClosable="False"/>
                         <StackPanel Spacing="8" Margin="0,12,0,0">
@@ -329,7 +379,7 @@
                                 <Expander.Header>
                                     <StackPanel Spacing="3" Margin="0,8">
                                         <TextBlock Text="OpenAI Whisper" FontSize="16" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="WhisperSummary" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock x:Name="WhisperSummary" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     </StackPanel>
                                 </Expander.Header>
                                 <StackPanel x:Name="WhisperRows" Spacing="4"/>
@@ -338,7 +388,7 @@
                                 <Expander.Header>
                                     <StackPanel Spacing="3" Margin="0,8">
                                         <TextBlock Text="NVIDIA Parakeet" FontSize="16" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="ParakeetSummary" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock x:Name="ParakeetSummary" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     </StackPanel>
                                 </Expander.Header>
                                 <StackPanel x:Name="ParakeetRows" Spacing="4"/>
@@ -347,7 +397,7 @@
                                 <Expander.Header>
                                     <StackPanel Spacing="3" Margin="0,8">
                                         <TextBlock Text="Cohere Transcribe" FontSize="16" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="CohereSummary" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock x:Name="CohereSummary" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     </StackPanel>
                                 </Expander.Header>
                                 <StackPanel x:Name="CohereRows" Spacing="4"/>
@@ -355,8 +405,8 @@
                             <Expander x:Name="SpeakerSection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                 <Expander.Header>
                                     <StackPanel Spacing="3" Margin="0,8">
-                                        <TextBlock Text="Speaker identification" FontSize="16" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Optional · Detect up to eight speakers with any transcription model" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock Text="{Binding Diarization, Source={StaticResource Labels}}" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock TextWrapping="Wrap" Text="{Binding DiarizationHint, Source={StaticResource Labels}}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     </StackPanel>
                                 </Expander.Header>
                                 <StackPanel x:Name="SpeakerRows" Spacing="4"/>

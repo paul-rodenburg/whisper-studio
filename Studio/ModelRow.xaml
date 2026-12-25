@@ -15,7 +15,7 @@
         </StackPanel>
         <StackPanel Grid.Column="2" x:Name="SelectedMark" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,6,0">
             <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-            <TextBlock Text="Selected" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Selected, Source={StaticResource Labels}}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontWeight="SemiBold"/>
         </StackPanel>
         <Button Grid.Column="3" x:Name="ActionButton" Click="Act" MinWidth="114">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -23,7 +23,7 @@
                 <TextBlock x:Name="ActionLabel"/>
             </StackPanel>
         </Button>
-        <Button Grid.Column="4" x:Name="DeleteButton" ToolTipService.ToolTip="Delete model" Click="Delete"
+        <Button Grid.Column="4" x:Name="DeleteButton" ToolTipService.ToolTip="{Binding Delete, Source={StaticResource Labels}}" Click="Delete"
                 Style="{StaticResource SubtleButtonStyle}" Padding="8">
             <FontIcon Glyph="&#xE74D;" FontSize="16"/>
         </Button>

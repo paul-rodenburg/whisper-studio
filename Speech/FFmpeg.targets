@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <FFmpegRoot>$(MSBuildThisFileDirectory)..\artifacts\ffmpeg</FFmpegRoot>
+    <FFmpegExtract>$(FFmpegRoot)\extracted\ffmpeg-n8.0.1-66-g27b8d1a017-win64-lgpl-8.0</FFmpegExtract>
+  </PropertyGroup>
+  <Target Name="RestoreFFmpeg" BeforeTargets="AssignTargetPaths">
+    <MakeDir Directories="$(FFmpegRoot)" />
+    <DownloadFile Condition="!Exists('$(FFmpegRoot)\runtime.zip')" SourceUrl="https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-02-28-12-59/ffmpeg-n8.0.1-66-g27b8d1a017-win64-lgpl-8.0.zip" DestinationFolder="$(FFmpegRoot)" DestinationFileName="runtime.zip" />
+    <VerifyFileHash File="$(FFmpegRoot)\runtime.zip" Algorithm="SHA256" Hash="ef2b1179f226c7a953675623bff13e38ecd806a425f6f229e44660abdcd0c077" />
+    <Unzip Condition="!Exists('$(FFmpegExtract)\bin\ffmpeg.exe')" SourceFiles="$(FFmpegRoot)\runtime.zip" DestinationFolder="$(FFmpegRoot)\extracted" />
+    <ItemGroup>
+      <None Include="$(FFmpegExtract)\bin\ffmpeg.exe" TargetPath="ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <None Include="$(FFmpegExtract)\bin\ffprobe.exe" TargetPath="ffprobe.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <None Include="$(FFmpegExtract)\LICENSE.txt" TargetPath="FFmpeg-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

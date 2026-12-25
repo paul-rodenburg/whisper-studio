@@ -23,6 +23,140 @@ public sealed partial class MainWindow
         await encoder.FlushAsync();
     }
 
+    private async Task TestDeletionAsync()
+    {
+        var job = new Job(Path.GetFullPath("artifacts/test.mp4")) { Engine = "Test" };
+        jobs.Add(job);
+        job.Update(Stage.Running);
+        Queue.SelectedItem = job;
+        Refresh();
+        StatusLabel.Text = L.Transcribing + "…";
+        var first = new Cue(TimeSpan.Zero, TimeSpan.FromSeconds(3), "First part.", "Alex");
+        var second = new Cue(first.End, TimeSpan.FromSeconds(6), "Here is the draft draft transcript.", "Lee");
+        var third = new Cue(second.End, TimeSpan.FromSeconds(8), "A second speaker joins the conversation.", "Alex");
+        job.Cues.Add(first);
+        ShowSelected();
+        SaveHistory(job);
+        await Task.Delay(350);
+
+        Microsoft.UI.Xaml.FrameworkElement Row(int row) =>
+            (Microsoft.UI.Xaml.FrameworkElement)((Microsoft.UI.Xaml.Controls.ListViewItem)Lines.ContainerFromIndex(row)).ContentTemplateRoot;
+        Microsoft.UI.Xaml.Controls.TextBlock Segment(int row) =>
+            (Microsoft.UI.Xaml.Controls.TextBlock)Row(row).FindName("SegmentText");
+        Microsoft.UI.Xaml.Controls.Button Trash(int row) =>
+            (Microsoft.UI.Xaml.Controls.Button)Row(row).FindName("DeleteSegmentButton");
+        void SelectWords(int row, int start, int end)
+        {
+            var text = Segment(row);
+            var origin = text.Inlines[0].ContentStart;
+            text.Select(origin.GetPositionAtOffset(start, Microsoft.UI.Xaml.Documents.LogicalDirection.Forward),
+                        origin.GetPositionAtOffset(end, Microsoft.UI.Xaml.Documents.LogicalDirection.Forward));
+            if (text.SelectedText != text.Text[start..end])
+                throw new Exception($"Selection mismatch [{text.SelectedText}], origin={origin.Offset}, start={text.SelectionStart.Offset}");
+        }
+
+        DeleteSegment(Trash(0), null!);
+        LoadHistory();
+        if (job.Cues.Count != 0 || history.Single(h => h.Id == job.Id).Cues.Length != 0 ||
+            CopyButton.IsEnabled || UndoButton.Visibility != Microsoft.UI.Xaml.Visibility.Visible)
+            throw new Exception("Deleting last live segment failed.");
+        job.Cues.Add(second);
+        ShowSelected();
+        UndoDeletion(this, null!);
+        if (!job.Cues.SequenceEqual(new[]{first, second})) throw new Exception("Undo across incoming speech failed.");
+        await Task.Delay(200);
+        SelectWords(1, 18, 23);
+        DeleteText(Segment(1), selectionOnly: true);
+        if (job.Cues[1].Text != "Here is the draft transcript.") throw new Exception("Repeated word deletion failed.");
+        await Task.Delay(180);
+        SelectWords(1, 12, 18);
+        DeleteSegment(Trash(1), null!);
+        if (job.Cues[1] != second with { Text = "Here is the transcript." }) throw new Exception("Partial deletion lost metadata.");
+        job.Cues.Add(third);
+        ShowSelected();
+        await Task.Delay(150);
+        DeleteSegment(Trash(0), null!);
+        await Capture("preview-deletion");
+        foreach (var ext in new[]{".txt", ".srt", ".vtt"})
+        {
+            string result = Transcript.Render(job.Cues, ext);
+            if (result.Contains("First part") || result.Contains("draft") || !result.Contains("Lee: Here is the transcript.") ||
+                !result.Contains("Alex: A second speaker joins the conversation.") || ext != ".txt" && !result.Contains("00:00:03"))
+                throw new Exception("Incorrect export " + ext);
+        }
+        var target = Path.Combine(dataFolder, "Exports", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(target);
+        export = new(target, 1, true);
+        await FinishJobAsync(job);
+        if (File.ReadAllText(Directory.GetFiles(target).Single()) != Transcript.Render(job.Cues, ".srt"))
+            throw new Exception("Automatic export did not honor deletions.");
+        ToggleFind(this, null!);
+        Query.Text = "transcript";
+        await Task.Delay(180);
+        if (matches.Count != 1) throw new Exception("Find before deletion failed.");
+        Segment(0).SelectAll();
+        DeleteText(Segment(0), selectionOnly: true);
+        if (matches.Count != 0 || job.Cues.Count != 1) throw new Exception("Select all / search refresh failed.");
+        LoadHistory();
+        if (!history.Single(h => h.Id == job.Id).Cues.SequenceEqual(new[]{third}))
+            throw new Exception("Deleted text remained in History.");
+        UndoDeletion(this, null!);
+        UndoDeletion(this, null!);
+        UndoDeletion(this, null!);
+        UndoDeletion(this, null!);
+        if (!job.Cues.SequenceEqual(new[]{first, second, third})) throw new Exception("Undo order failed.");
+        await Task.Delay(150);
+        // Select the second Arabic word after a surrogate pair.
+        var repeated = new Cue(third.End, TimeSpan.FromSeconds(10), "🌎 عالم عالم", "Sam");
+        job.Cues.Add(repeated);
+        Lines.ScrollIntoView(repeated);
+        await Task.Delay(250);
+        SelectWords(3, 8, 12);
+        DeleteText(Segment(3), selectionOnly: true);
+        if (job.Cues[3].Text != "🌎 عالم") throw new Exception("Unicode selection deletion failed.");
+        File.AppendAllText("artifacts/smoke.log", "Live deletion, undo, search, history, TXT, SRT, VTT and automatic export PASS\n");
+    }
+
+    private async Task TestAppearanceAsync()
+    {
+        ModelPicker.SelectedIndex = 0;
+        SelectLanguage(Language.Whisper.First(i => i.Code == "nl"));
+        Sidebar.SelectedItem = Sidebar.SettingsItem;
+        await Task.Delay(350);
+        for (int i = 0; i < Interfaces.Length; i++)
+        {
+            var code = Interfaces[i].Code;
+            InterfacePicker.SelectedIndex = i;
+            ThemePicker.SelectedIndex = i % 3 == 1 ? 2 : 1;
+            await Task.Delay(180);
+            Root.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Root.ActualTheme == Microsoft.UI.Xaml.ElementTheme.Dark ?
+                Windows.UI.Color.FromArgb(255,32,32,32) : Windows.UI.Color.FromArgb(255,243,243,243));
+            var saved = ReadAppearance();
+            File.AppendAllText("artifacts/smoke.log", $"{code} {PageTitle.Text} {ThemePicker.Header} {LanguageLabel.Text} {Root.ActualTheme}\n");
+            if (code is "nl" or "ar") await Capture("settings-" + code);
+            foreach (var label in typeof(Labels).GetProperties().Where(p => p.PropertyType == typeof(string)))
+                if (string.IsNullOrWhiteSpace((string?)label.GetValue(L))) throw new Exception($"Missing {code} {label.Name}");
+            if (PageTitle.Text != L.Transcribe || (string)ThemePicker.Header != L.Theme ||
+                L.Code != code || SelectedLanguage.Code != "nl" || saved.Language != code ||
+                Root.ActualTheme != saved.Theme || ThemePicker.SelectedIndex != (int)saved.Theme ||
+                Sidebar.FlowDirection != (code is "ar" or "ur" ? Microsoft.UI.Xaml.FlowDirection.RightToLeft : Microsoft.UI.Xaml.FlowDirection.LeftToRight))
+                throw new Exception($"Appearance failed for {code}");
+            if (code is "nl" or "ar" or "bn")
+            {
+                Sidebar.SelectedItem = TranscribeItem;
+                await Capture("transcribe-" + code);
+                Sidebar.SelectedItem = Sidebar.SettingsItem;
+            }
+        }
+        ThemePicker.SelectedIndex = 0;
+        InterfacePicker.SelectedIndex = 0;
+        if (Root.RequestedTheme != Microsoft.UI.Xaml.ElementTheme.Default || ReadAppearance().Theme != Root.RequestedTheme)
+            throw new Exception("System theme failed");
+        InterfacePicker.SelectedIndex = 1;
+        ThemePicker.SelectedIndex = 2;
+        File.AppendAllText("artifacts/smoke.log", "Appearance PASS\n");
+    }
+
     private async Task TestLanguageSearchAsync()
     {
         ModelPicker.SelectedIndex = 0;
@@ -96,6 +230,10 @@ public sealed partial class MainWindow
             await Capture(open ? "settings" : "settings-compact");
             if (Sidebar.IsPaneOpen != open || SettingsPane.Visibility != Microsoft.UI.Xaml.Visibility.Visible)
                 throw new Exception("Sidebar did not switch display mode in Settings.");
+            var buttonLeft = ModelsFolderButton.TransformToVisual(SettingsPane).TransformPoint(default).X;
+            if (ModelsFolderButton.ActualWidth <= 0 || buttonLeft < 0 ||
+                buttonLeft + ModelsFolderButton.ActualWidth > SettingsPane.ActualWidth)
+                throw new Exception("Open models folder button is outside Settings.");
             foreach (var row in modelRows)
             {
                 var left = row.TransformToVisual(SettingsPane).TransformPoint(default).X;
@@ -222,6 +360,24 @@ public sealed partial class MainWindow
         {
             Root.Background = (Microsoft.UI.Xaml.Media.Brush)App.Current.Resources["ApplicationPageBackgroundThemeBrush"];
             File.WriteAllText("artifacts/smoke.log", "");
+            if (Environment.GetCommandLineArgs().Contains("--restore-only"))
+            {
+                if (L.Code != "nl" || PageTitle.Text != "Transcriberen" || Root.ActualTheme != Microsoft.UI.Xaml.ElementTheme.Dark ||
+                    Language.Search("Nederlands", Language.Whisper).FirstOrDefault()?.Code != "nl")
+                    throw new Exception("Saved appearance or localized language search failed.");
+                File.AppendAllText("artifacts/smoke.log", "Restore appearance PASS\n");
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--deletion-only"))
+            {
+                await TestDeletionAsync();
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--appearance-only"))
+            {
+                await TestAppearanceAsync();
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--close-only"))
             {
                 AddPaths([Path.GetFullPath("artifacts/test.mp4")]);
@@ -232,6 +388,22 @@ public sealed partial class MainWindow
             {
                 await Capture("empty");
                 await TestReviewAsync();
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--folder-only"))
+            {
+                Sidebar.SelectedItem = Sidebar.SettingsItem;
+                await Task.Delay(350);
+                string cache = Speech.Model.Folder;
+                if (Microsoft.UI.Xaml.Controls.ToolTipService.GetToolTip(ModelsFolderButton) as string != cache ||
+                    Speech.Model.All.Append(Speech.Model.Speakers).Any(m => Path.GetDirectoryName(m.LocalPath) != cache))
+                    throw new Exception("Models folder path does not match the cache.");
+                OpenModelsFolder(ModelsFolderButton, null!);
+                for (int attempt = 0; attempt < 200 && !ModelsFolderButton.IsEnabled; attempt++)
+                    await Task.Delay(50);
+                if (!ModelsFolderButton.IsEnabled) throw new TimeoutException("Explorer launch timed out.");
+                if (File.ReadAllText("artifacts/smoke.log").Length != 0) throw new Exception("Explorer launch failed.");
+                File.AppendAllText("artifacts/smoke.log", $"Open models folder {cache} PASS\n");
                 return;
             }
             if (Environment.GetCommandLineArgs().Contains("--sidebar-only"))

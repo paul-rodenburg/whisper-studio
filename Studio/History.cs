@@ -12,7 +12,7 @@ public sealed record SavedTranscript(Guid Id, string Path, string Engine, DateTi
 {
     [JsonIgnore] public string Name => System.IO.Path.GetFileName(Path);
     [JsonIgnore] public string Date => SavedAt.LocalDateTime.ToString("g");
-    [JsonIgnore] public string Preview => (Complete ? "" : "Partial · ") + (Cues.FirstOrDefault()?.DisplayText ?? "No speech detected");
+    [JsonIgnore] public string Preview => (Complete ? "" : L.Partial + " · ") + (Cues.FirstOrDefault()?.DisplayText ?? L.NoSpeech);
 }
 
 public sealed partial class MainWindow
@@ -47,15 +47,15 @@ public sealed partial class MainWindow
     private void SaveHistory(Job job, bool checkpoint = false)
     {
         if (checkpoint && DateTime.UtcNow - job.LastSaved < TimeSpan.FromSeconds(4)) return;
-        if (job.Cues.Count == 0 && !job.Recording && job.Stage != Stage.Complete) return;
+        if (job.Cues.Count == 0 && !job.Recording && job.Stage != Stage.Complete && job.LastSaved == default) return;
         try
         {
             WriteJson(EntryPath(job.Id), new SavedTranscript(job.Id, job.Path, job.Engine, DateTimeOffset.Now,
-                job.Recording, job.Stage == Stage.Complete, job.Cues.ToArray()));
+                job.Recording, job.Stage == Stage.Complete && !job.Partial, job.Cues.ToArray()));
             job.LastSaved = DateTime.UtcNow;
             if (HistoryPage.Visibility == Visibility.Visible) LoadHistory();
         }
-        catch (Exception ex) { StatusLabel.Text = saveWarning = $"History save failed · {ex.Message}"; }
+        catch (Exception ex) { StatusLabel.Text = saveWarning = $"{L.History} · {L.Failed} · {ex.Message}"; }
     }
 
     private void LoadHistory()
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { HistoryEmpty.Text = ex.Message; return; }
         FilterHistory(null!, null!);
-        if (unreadable > 0) HistoryEmpty.Text = $"Could not read {unreadable} saved transcript(s).";
+        if (unreadable > 0) HistoryEmpty.Text = $"{L.History} · {L.Failed} · {unreadable}";
     }
 
     private void FilterHistory(object sender, TextChangedEventArgs args)
@@ -88,7 +88,7 @@ public sealed partial class MainWindow
         var rows = history.Where(h => h.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             h.Cues.Any(c => c.DisplayText.Contains(query, StringComparison.OrdinalIgnoreCase))).OrderByDescending(h => h.SavedAt).ToArray();
         HistoryList.ItemsSource = rows;
-        HistoryEmpty.Text = query.Length == 0 ? "No transcripts yet" : "No matching transcripts";
+        HistoryEmpty.Text = query.Length == 0 ? L.EmptyHistory : L.NoResults;
         HistoryEmpty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -99,9 +99,9 @@ public sealed partial class MainWindow
         var job = jobs.FirstOrDefault(j => j.Id == entry.Id);
         if (job == null)
         {
-            job = new Job(entry.Path) { Id = entry.Id, Engine = entry.Engine, Recording = entry.Recording, Archived = true };
+            job = new Job(entry.Path) { Id = entry.Id, Engine = entry.Engine, Recording = entry.Recording, Archived = true, Partial = !entry.Complete };
             foreach (var cue in entry.Cues) job.Cues.Add(cue);
-            job.Update(Stage.Complete, entry.Complete ? "Saved transcript" : "Saved · Partial transcript");
+            job.Update(Stage.Complete);
             jobs.Add(job);
         }
         Sidebar.SelectedItem = TranscribeItem;
@@ -114,14 +114,15 @@ public sealed partial class MainWindow
     private async void DeleteHistory(object sender, RoutedEventArgs args)
     {
         var entry = (SavedTranscript)((Button)sender).DataContext;
-        if (Busy) { await ShowError(new InvalidOperationException("Finish transcription before deleting a saved entry.")); return; }
+        if (Busy) { await ShowError(new InvalidOperationException(L.Busy)); return; }
         bool recorded = entry.Recording && Path.GetDirectoryName(entry.Path) == Recordings && File.Exists(entry.Path);
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Title = "Delete from history?",
-            Content = recorded ? $"Delete the transcript and microphone recording {entry.Name} from this PC?"
-                : $"Delete the saved transcript for {entry.Name}? The source file will be kept.",
-            PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
+            Title = L.RemoveHistory,
+            Content = recorded ? string.Format(L.RemoveRecording, entry.Name)
+                : string.Format(L.RemoveSaved, entry.Name),
+            PrimaryButtonText = L.Delete, CloseButtonText = L.Cancel, DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         try
@@ -150,7 +151,7 @@ public sealed partial class MainWindow
     {
         syncingOptions = true;
         AutoFormat.SelectedIndex = Math.Clamp(export.Format, 0, 2);
-        FolderLabel.Text = export.Folder ?? "Save each finished transcript to a folder";
+        FolderLabel.Text = export.Folder ?? L.FolderHint;
         ToolTipService.SetToolTip(FolderLabel, FolderLabel.Text);
         AutoExport.IsEnabled = export.Folder != null;
         AutoExport.IsOn = export.Folder != null && export.Enabled;
@@ -189,19 +190,20 @@ public sealed partial class MainWindow
 
     private async Task FinishJobAsync(Job job)
     {
-        job.Update(Stage.Complete, job.Cues.Count == 0 ? "No speech detected" : "Complete");
+        job.Update(Stage.Complete);
         SaveHistory(job);
         if (!export.Enabled || export.Folder == null || job.Cues.Count == 0) return;
         try
         {
             string extension = export.Format switch { 1 => ".srt", 2 => ".vtt", _ => ".txt" };
             await Transcript.SaveUniqueAsync(export.Folder, job.Name, Transcript.Render(job.Cues, extension), extension);
-            job.Update(Stage.Complete, "Complete · Exported");
+            job.Exported = true;
+            job.Update(Stage.Complete);
         }
         catch (Exception ex)
         {
-            job.Update(Stage.Complete, "Complete · Export failed", "Automatic export failed. " + ex.Message);
-            saveWarning = "One or more automatic exports failed. Select the affected files for details.";
+            job.Update(Stage.Complete, L.AutoExport + " · " + L.Failed + " · " + ex.Message);
+            saveWarning = L.AutoExport + " · " + L.Failed;
         }
     }
 }

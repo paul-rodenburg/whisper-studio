@@ -12,17 +12,26 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <Product>Whisper Studio</Product>
+    <Version>1.1.0</Version>
     <RootNamespace>WhisperStudio</RootNamespace>
     <AssemblyName>WhisperStudio</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 	<EnableMsixTooling>true</EnableMsixTooling>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <DefineConstants Condition="'$(SmokeTest)' == 'true'">$(DefineConstants);SMOKE_TEST</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="ReleaseNotes.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.8.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4948" />
+    <None Update="Strings/LICENSE.unicode" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Strings/*.json" LogicalName="Strings/%(Filename).json" WithCulture="false" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="../Speech/Speech.csproj" />
   </ItemGroup>
   <!-- The unpackaged .NET publish target omits generated WinUI resources. -->
@@ -32,4 +41,5 @@
     </ItemGroup>
     <Copy SourceFiles="@(WinUIResource)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
+  <Import Project="../Speech/FFmpeg.targets" />
 </Project>

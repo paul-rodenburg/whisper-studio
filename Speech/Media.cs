@@ -16,6 +16,37 @@ public static class Media
     public const int Rate = 16000;
     private const int Window = 20 * Rate;
 
+    public static async Task<TimeSpan?> DurationAsync(string path, CancellationToken token)
+    {
+        var probe = Path.Combine(AppContext.BaseDirectory, "ffprobe.exe");
+        if (!File.Exists(probe)) return null;
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo(probe)
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                ArgumentList = { "-v", "error", "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1", Path.GetFullPath(path) }
+            }
+        };
+        bool started = false;
+        try
+        {
+            started = process.Start();
+            var output = process.StandardOutput.ReadToEndAsync(token);
+            var errors = process.StandardError.ReadToEndAsync(token);
+            await process.WaitForExitAsync(token);
+            await errors;
+            return double.TryParse((await output).Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var seconds) &&
+                double.IsFinite(seconds) && seconds > 0 && seconds < TimeSpan.MaxValue.TotalSeconds
+                ? TimeSpan.FromSeconds(seconds) : null;
+        }
+        catch (System.ComponentModel.Win32Exception) { return null; }
+        finally { if (started && !process.HasExited) process.Kill(); }
+    }
+
     private static Process StartDecoder(string path)
     {
         var local = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
@@ -28,7 +59,7 @@ public static class Media
         try { return Process.Start(info)!; }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new InvalidOperationException("Cannot start FFmpeg. Install it on PATH or place ffmpeg.exe next to WhisperStudio.exe.", ex);
+            throw new InvalidOperationException("Cannot start the bundled FFmpeg. Repair or reinstall Whisper Studio.", ex);
         }
     }
 

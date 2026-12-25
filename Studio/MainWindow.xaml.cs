@@ -41,6 +41,8 @@ public sealed partial class MainWindow : Window
             presenter.PreferredMinimumWidth = Math.Min(w, (int)(880 * scale));
             presenter.PreferredMinimumHeight = Math.Min(h, (int)(570 * scale));
         }
+        InitializeAppearance();
+        InitializeUpdates();
         Queue.ItemsSource = jobs;
         InitializeReview();
         LoadOptions();
@@ -71,6 +73,7 @@ public sealed partial class MainWindow : Window
         DevicePicker.ItemsSource = await Task.Run(() => Device.Available);
         DevicePicker.SelectedIndex = 0;
         Refresh();
+        await StartupUpdatesAsync();
 #if SMOKE_TEST
         await SmokeTestAsync();
 #endif
@@ -89,9 +92,9 @@ public sealed partial class MainWindow : Window
     {
         if (Busy || download != null) return;
         var pending = jobs.Count(j => j.Stage != Stage.Complete);
-        var state = jobs.Count == 0 ? "Ready" : pending == 0 ? "All files complete" : $"{pending} pending";
-        StatusLabel.Text = !Model.Cached ? $"{state}  ·  {Model.Bytes / 1e6:0} MB model download on first use"
-            : Model.IsParakeet ? $"{state}  ·  Parakeet detects the spoken language automatically" : state;
+        var state = jobs.Count == 0 ? L.Ready : pending == 0 ? L.AllDone : $"{L.Queued} · {pending}";
+        StatusLabel.Text = !Model.Cached ? $"{state}  ·  {L.FirstUse} · {Model.Bytes / 1e6:0} MB"
+            : Model.IsParakeet ? $"{state}  ·  Parakeet · {L.ParakeetMode}" : state;
     }
 
     private void Refresh()
@@ -104,7 +107,7 @@ public sealed partial class MainWindow : Window
         LanguagePicker.IsEnabled = !Busy && !Model.IsParakeet;
         LanguageHeader.Opacity = LanguagePicker.IsEnabled ? 1 : 0.5;
         RunButton.IsEnabled = Busy ? !batch!.IsCancellationRequested : download == null && pending > 0 && DevicePicker.SelectedItem != null;
-        RunText.Text = Busy ? "Stop" : pending > 1 ? "Transcribe all" : "Transcribe";
+        RunText.Text = Busy ? L.Stop : pending > 1 ? L.All : L.Transcribe;
         RunIcon.Glyph = Busy ? "\uE71A" : "\uE768";
         BusyRing.IsActive = Busy || download != null;
         BusyRing.Visibility = BusyRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
@@ -119,6 +122,7 @@ public sealed partial class MainWindow : Window
         ReviewJob(job);
         if (Lines.ItemsSource != job?.Cues) Lines.ItemsSource = job?.Cues;
         bool hasText = job?.Cues.Count > 0;
+        UndoButton.Visibility = job?.Deletions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CopyButton.IsEnabled = SaveText.IsEnabled = SaveSrt.IsEnabled = SaveVtt.IsEnabled = hasText;
         SaveBatch.IsEnabled = !Busy && jobs.Any(j => j.Stage == Stage.Complete && j.Cues.Count > 0);
         ExportButton.IsEnabled = hasText || SaveBatch.IsEnabled;
@@ -127,11 +131,12 @@ public sealed partial class MainWindow : Window
         EmptyTranscript.Visibility = hasText || job?.Error != null ? Visibility.Collapsed : Visibility.Visible;
         (EmptyTitle.Text, EmptyHint.Text) = job?.Stage switch
         {
-            Stage.Complete => ("No speech detected", "Try another language or model."),
-            Stage.Running => ("Listening for speech…", "The first segment will appear here shortly."),
-            Stage.Stopped => ("Transcription stopped", "Start again to transcribe this file from the beginning."),
-            Stage.Waiting => ("Waiting to transcribe", Busy ? "This file is in the queue." : "Choose a model and select Transcribe to begin."),
-            _ => ("No transcript yet", "Text will appear here as each file is transcribed.")
+            Stage.Complete when job.Deletions.Count > 0 => (L.Empty, L.UndoDelete),
+            Stage.Complete => (L.NoSpeech, L.TryAnother),
+            Stage.Running => (L.Listening, L.FirstSegment),
+            Stage.Stopped => (L.Stopped, L.Restart),
+            Stage.Waiting => (L.Waiting, Busy ? L.Queued : L.Begin),
+            _ => (L.Empty, L.EmptyHint)
         };
     }
 
@@ -156,7 +161,7 @@ public sealed partial class MainWindow : Window
         if (first != null) Queue.SelectedItem = first;
         Refresh();
         Summary();
-        if (skipped > 0) StatusLabel.Text = $"Skipped {skipped} duplicate or unsupported item(s)";
+        if (skipped > 0) StatusLabel.Text = string.Format(L.Skipped, skipped);
     }
 
     private async void AddFiles(object sender, RoutedEventArgs e)
@@ -211,7 +216,7 @@ public sealed partial class MainWindow : Window
         var token = source.Token;
         IProgress<string> status = new Progress<string>(message =>
         {
-            if (batch == source && current == null && !token.IsCancellationRequested) StatusLabel.Text = message;
+            if (batch == source && current == null && !token.IsCancellationRequested) StatusLabel.Text = DownloadStatus(message);
         });
         await Task.Run(async () =>
         {
@@ -219,27 +224,48 @@ public sealed partial class MainWindow : Window
             if (speakers) await Speech.Model.Speakers.EnsureAsync(status.Report, token);
         }, token);
         RefreshModels();
-        StatusLabel.Text = $"Loading {model.Name}…";
+        StatusLabel.Text = $"{L.Loading} {model.Name}…";
         return await Task.Run(() => new Transcriber(model, device, language, speakers), token);
     }
 
     private async Task ProcessAudioAsync(Transcriber engine, Job job, IAsyncEnumerable<AudioWindow> audio, CancellationTokenSource source)
     {
         var dispatcher = DispatcherQueue;
+        var speakerLabel = L.Speaker;
+        TimeSpan? duration = null;
+        if (!job.Recording) duration = await Media.DurationAsync(job.Path, source.Token);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        TranscriptionProgress.Visibility = Visibility.Visible;
+        FileProgress.IsIndeterminate = duration == null;
+        FileProgress.Value = 0;
+        EtaLabel.Text = "Estimating finish time…";
         await Task.Run(() => engine.RunAsync(audio,
             cue => dispatcher.TryEnqueue(() =>
             {
                 if (closing || batch != source) return;
+                // Keep generated names consistent within a recording, even if the UI language changes.
+                if (cue.Speaker?.StartsWith("Speaker ", StringComparison.Ordinal) == true)
+                    cue = cue with { Speaker = speakerLabel + cue.Speaker[7..] };
                 job.Cues.Add(cue);
                 SaveHistory(job, checkpoint: true);
                 if (Selected != job) return;
                 ShowSelected();
-                Lines.ScrollIntoView(cue);
+                if (selectedSegment == null) Lines.ScrollIntoView(cue);
             }),
             elapsed => dispatcher.TryEnqueue(() =>
             {
                 if (!closing && job.Stage == Stage.Running)
-                    job.Update(Stage.Running, $"{(live ? "Recording" : "Transcribing")} · {elapsed:hh\\:mm\\:ss}");
+                {
+                    job.Update(Stage.Running, elapsed: elapsed);
+                    if (duration is { TotalSeconds: > 0 } total && elapsed.TotalSeconds > 0)
+                    {
+                        double fraction = Math.Clamp(elapsed.TotalSeconds / total.TotalSeconds, 0, 1);
+                        FileProgress.Value = fraction * 100;
+                        double remaining = stopwatch.Elapsed.TotalSeconds * (1 - fraction) / fraction;
+                        EtaLabel.Text = $"{fraction:P0} · Estimated finish {DateTime.Now.AddSeconds(remaining):t}";
+                    }
+                    else EtaLabel.Text = $"Transcribed {elapsed:c}";
+                }
             }), source.Token), source.Token);
         source.Token.ThrowIfCancellationRequested();
     }
@@ -250,7 +276,7 @@ public sealed partial class MainWindow : Window
         if (batch != null)
         {
             batch.Cancel();
-            StatusLabel.Text = "Stopping…";
+            StatusLabel.Text = L.Stopping;
             Refresh();
             return;
         }
@@ -276,12 +302,13 @@ public sealed partial class MainWindow : Window
                 current = job;
                 if (job.Cues.Count > 0) job.Id = Guid.NewGuid();
                 job.Engine = model.Name;
+                job.Deletions.Clear();
                 job.Cues.Clear();
-                job.Update(Stage.Running, "Transcribing…");
+                job.Update(Stage.Running);
                 Queue.SelectedItem = job;
                 Queue.ScrollIntoView(job);
                 ShowSelected();
-                StatusLabel.Text = $"File {++i} of {work.Length}  ·  {job.Name}";
+                StatusLabel.Text = $"{L.File} {++i} / {work.Length}  ·  {job.Name}";
                 try
                 {
                     await ProcessAudioAsync(engine, job, Media.DecodeAsync(job.Path, token), source);
@@ -289,29 +316,30 @@ public sealed partial class MainWindow : Window
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    job.Update(Stage.Failed, "Failed · Select for details", ex.Message);
+                    job.Update(Stage.Failed, ex.Message);
                     SaveHistory(job);
                 }
                 current = null;
                 ShowSelected();
             }
             var failures = jobs.Count(j => j.Stage == Stage.Failed);
-            StatusLabel.Text = saveWarning ?? ($"{work.Count(j => j.Stage == Stage.Complete)} complete" + (failures > 0 ? $"  ·  {failures} failed" : ""));
+            StatusLabel.Text = saveWarning ?? ($"{L.Complete} · {work.Count(j => j.Stage == Stage.Complete)}" + (failures > 0 ? $"  ·  {L.Failed} · {failures}" : ""));
         }
         catch (Exception) when (token.IsCancellationRequested)
         {
-            current?.Update(Stage.Stopped, "Stopped");
+            current?.Update(Stage.Stopped);
             if (current != null && !closing) SaveHistory(current);
-            StatusLabel.Text = "Stopped · Unfinished files will restart on the next run";
+            StatusLabel.Text = L.Stopped + " · " + L.Restart;
         }
         catch (Exception ex)
         {
-            current?.Update(Stage.Failed, "Failed", ex.Message);
-            StatusLabel.Text = "Couldn’t start transcription";
+            current?.Update(Stage.Failed, ex.Message);
+            StatusLabel.Text = L.Transcribe + " · " + L.Failed;
             await ShowError(ex);
         }
         finally
         {
+            TranscriptionProgress.Visibility = Visibility.Collapsed;
             current = null;
             batch = null;
             if (!closing) Refresh();
@@ -327,7 +355,7 @@ public sealed partial class MainWindow : Window
             data.SetText(Transcript.Render(job.Cues));
             Clipboard.SetContent(data);
             Clipboard.Flush();
-            if (!Busy) StatusLabel.Text = "Transcript copied";
+            if (!Busy) StatusLabel.Text = L.Copied;
         }
         catch (Exception ex) { await ShowError(ex); }
     }
@@ -345,7 +373,7 @@ public sealed partial class MainWindow : Window
             var file = await picker.PickSaveFileAsync();
             if (file == null) return;
             await FileIO.WriteTextAsync(file, Transcript.Render(job.Cues, extension));
-            if (!Busy) StatusLabel.Text = $"Saved {file.Name}";
+            if (!Busy) StatusLabel.Text = $"{L.Saved} · {file.Name}";
         }
         catch (Exception ex) { await ShowError(ex); }
     }
@@ -362,7 +390,7 @@ public sealed partial class MainWindow : Window
             var results = jobs.Where(j => j.Stage == Stage.Complete && j.Cues.Count > 0)
                 .Select(j => (j.Name, Text: Transcript.Render(j.Cues))).ToArray();
             foreach (var result in results) await Transcript.SaveUniqueAsync(folder.Path, result.Name, result.Text);
-            StatusLabel.Text = $"Exported {results.Length} transcript(s) to {folder.Name}";
+            StatusLabel.Text = $"{L.Exported} · {results.Length} · {folder.Name}";
         }
         catch (Exception ex) { await ShowError(ex); }
     }
@@ -376,7 +404,8 @@ public sealed partial class MainWindow : Window
 #else
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Title = "Whisper Studio", Content = ex.Message, CloseButtonText = "Close"
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
+            Title = "Whisper Studio", Content = ex.Message, CloseButtonText = L.Close
         };
         await dialog.ShowAsync();
 #endif

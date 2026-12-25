@@ -31,7 +31,7 @@ internal sealed class Microphone : IDisposable
                 writer.Write(e.Buffer, 0, e.BytesRecorded);
                 Interlocked.Add(ref bytes, e.BytesRecorded);
                 if (!pcm.Writer.TryWrite(e.Buffer[..e.BytesRecorded]))
-                    throw new IOException("Transcription fell behind. Try a smaller model or use a faster device.");
+                    throw new IOException(L.Slow);
             }
             catch (Exception ex) { pcm.Writer.TryComplete(ex); input.StopRecording(); }
         };

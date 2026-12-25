@@ -15,6 +15,7 @@ public partial class App : Application
     }
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Resources["Labels"] = Labels.Current;
         window = new MainWindow();
         window.Activate();
     }

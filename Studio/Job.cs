@@ -22,15 +22,32 @@ public sealed class Job(string path) : INotifyPropertyChanged
     };
     public Stage Stage { get; private set; }
     public bool CanRemove => Stage != Stage.Running;
-    public string Status { get; private set; } = "Queued";
+    private TimeSpan? elapsed;
+    public string Status => Stage switch
+    {
+        Stage.Waiting => L.Queued,
+        Stage.Failed => Recording ? L.RecordingFailed : L.Failed,
+        Stage.Stopped => L.Stopped,
+        Stage.Complete when Archived => Partial ? $"{L.Saved} · {L.Partial}" : L.Saved,
+        Stage.Complete when Error != null => $"{L.Complete} · {L.Export} · {L.Failed}",
+        Stage.Complete when Exported => $"{L.Complete} · {L.Exported}",
+        Stage.Complete when Cues.Count == 0 && Deletions.Count > 0 => L.Empty,
+        Stage.Complete => Cues.Count == 0 ? L.NoSpeech : L.Complete,
+        _ => (Recording ? L.Recording : L.Transcribing) + (elapsed is { } time ? $" · {time:hh\\:mm\\:ss}" : "…")
+    };
+    public bool Exported { get; set; }
+    public bool Partial { get; init; }
+    internal void Translate() => PropertyChanged?.Invoke(this, new(nameof(Status)));
     public string? Error { get; private set; }
+    internal record Deletion(int Index, Cue Before, bool Whole);
+    internal Stack<Deletion> Deletions { get; } = new();
     public ObservableCollection<Cue> Cues { get; } = [];
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public void Update(Stage stage, string status, string? error = null)
+    public void Update(Stage stage, string? error = null, TimeSpan? elapsed = null)
     {
         Stage = stage;
-        Status = status;
+        this.elapsed = elapsed;
         Error = error;
         PropertyChanged?.Invoke(this, new(nameof(Status)));
         PropertyChanged?.Invoke(this, new(nameof(CanRemove)));

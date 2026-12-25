@@ -31,8 +31,23 @@ public sealed partial class MainWindow
         RefreshModels();
     }
 
+    private async void OpenModelsFolder(object sender, RoutedEventArgs args)
+    {
+        ModelsFolderButton.IsEnabled = false;
+        try
+        {
+            var directory = Directory.CreateDirectory(Speech.Model.Folder);
+            var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(directory.FullName);
+            if (!await Windows.System.Launcher.LaunchFolderAsync(folder))
+                throw new IOException($"{L.ModelsFolderError}\n{directory.FullName}");
+        }
+        catch (Exception ex) { await ShowError(ex); }
+        finally { if (!closing) ModelsFolderButton.IsEnabled = true; }
+    }
+
     private void InitializeModels()
     {
+        ToolTipService.SetToolTip(ModelsFolderButton, Speech.Model.Folder);
         initializingModels = true;
         foreach (var model in Speech.Model.All.Append(Speech.Model.Speakers))
         {
@@ -71,7 +86,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            preferenceError = "Could not read the previous selection. " + ex.Message;
+            preferenceError = L.Selected + " · " + L.Failed + " · " + ex.Message;
         }
         return Speech.Model.All.FirstOrDefault(m => m.Cached) ?? Speech.Model.All[0];
     }
@@ -87,7 +102,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            preferenceError = "This selection applies only to this session. " + ex.Message;
+            preferenceError = L.Save + " · " + L.Failed + " · " + ex.Message;
         }
     }
 
@@ -98,13 +113,13 @@ public sealed partial class MainWindow
         string SummaryFor(ModelFamily family, string languages)
         {
             var count = installed.Count(r => r.Item.Family == family);
-            return $"{languages}  ·  {count} installed" + (selected.Family == family ? $"  ·  {selected.Name} selected" : "");
+            return $"{languages}  ·  {L.Installed} · {count}" + (selected.Family == family ? $"  ·  {L.Selected} · {selected.Name}" : "");
         }
-        WhisperSummary.Text = SummaryFor(ModelFamily.Whisper, "Automatic or manual language selection");
-        ParakeetSummary.Text = SummaryFor(ModelFamily.Parakeet, "Auto-detect only · 25 languages");
-        CohereSummary.Text = SummaryFor(ModelFamily.Cohere, "Auto-detect or choose from 14 languages");
-        StorageSummary.Text = $"{installed.Count} installed  ·  {installed.Sum(r => r.Item.Bytes) / 1e6:0} MB";
-        ModelsNotice.Message = Busy ? $"Stop transcription before changing models. The current batch uses {selected.Name}."
+        WhisperSummary.Text = SummaryFor(ModelFamily.Whisper, L.WhisperMode);
+        ParakeetSummary.Text = SummaryFor(ModelFamily.Parakeet, L.ParakeetMode);
+        CohereSummary.Text = SummaryFor(ModelFamily.Cohere, L.CohereMode);
+        StorageSummary.Text = $"{L.Installed} · {installed.Count}  ·  {installed.Sum(r => r.Item.Bytes) / 1e6:0} MB";
+        ModelsNotice.Message = Busy ? $"{L.Busy}  ·  {selected.Name}"
             : preferenceError ?? "";
         ModelsNotice.IsOpen = ModelsNotice.Message.Length > 0;
         foreach (var row in modelRows)
@@ -130,13 +145,21 @@ public sealed partial class MainWindow
         catch (Exception ex) { await ShowError(ex); }
     }
 
+    private static string DownloadStatus(string message)
+    {
+        if (message.StartsWith("Downloading ", StringComparison.Ordinal)) return L.Downloading + message[11..];
+        if (message.StartsWith("Verifying ", StringComparison.Ordinal)) return L.Verify + message[9..];
+        if (message == "Connecting to Hugging Face…") return L.Preparing + " Hugging Face";
+        return message;
+    }
+
     private async Task DownloadAsync(Model model)
     {
         using var source = new CancellationTokenSource();
         download = source;
         downloading = model;
         downloadPercent = null;
-        StatusLabel.Text = $"Preparing {model.Name}…";
+        StatusLabel.Text = $"{L.Preparing} {model.Name}";
         Refresh();
         try
         {
@@ -144,7 +167,7 @@ public sealed partial class MainWindow
             await Task.Run(() => model.EnsureAsync(
                 message => dispatcher.TryEnqueue(() =>
                 {
-                    if (download == source && !closing) StatusLabel.Text = message;
+                    if (download == source && !closing) StatusLabel.Text = DownloadStatus(message);
                 }), source.Token,
                 percent => dispatcher.TryEnqueue(() =>
                 {
@@ -174,14 +197,15 @@ public sealed partial class MainWindow
     private async void ConfirmDeletion(Model model)
     {
         if (Busy || download != null || !model.Cached) return;
-        string message = $"This removes {model.Bytes / 1e6:0} MB from this PC. You can download the model again at any time.";
+        string message = string.Format(L.RemoveModel, (model.Bytes / 1e6).ToString("0"));
         if (model == Model)
-            message += ReplacementFor(model) is { } next ? $" {next.Name} will be selected."
-                : " With no models installed, the next transcription will download the selected model.";
+            message += ReplacementFor(model) is { } next ? $"\n{L.Selected} · {next.Name}"
+                : $"\n{L.FirstUse} · {Model.Name}";
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Title = $"Delete {model.Name}?", Content = message,
-            PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
+            Title = $"{L.Delete} · {model.Name}", Content = message,
+            PrimaryButtonText = L.Delete, CloseButtonText = L.Cancel, DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         try { RemoveModel(model); }
