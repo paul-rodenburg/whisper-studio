@@ -1,16 +1,10 @@
-# Whisper Studio 1.2.0
+# Whisper Studio 1.3.0
 
 Whisper Studio is a native Windows WinUI 3 application for local audio and video transcription.
 
-## New in 1.2
+## New in 1.3
 
-- Review words with clickable timestamps and confidence markers in Whisper transcripts.
-- Edit subtitle timing, split or merge subtitles, and transcribe a selected range again.
-- Use custom vocabulary, preview audio cleanup, and record system audio with an optional microphone.
-- Save transcription presets, queue files from watch folders, and resume interrupted batches.
-- Find matches in transcript history and save bookmarks with notes.
-- Export Word and Markdown documents, translate transcripts, and generate summaries with a local Ollama model.
-- View the installed version under **Settings → Updates and help**.
+Use [Studio/ReleaseNotes.md](Studio/ReleaseNotes.md) as the description of the GitHub release. The app shows the same notes when it offers the update.
 
 ## Updates and setup
 
@@ -32,7 +26,7 @@ Whisper Studio is a native Windows WinUI 3 application for local audio and video
 ## Models and appearance
 
 - Run Whisper, NVIDIA Parakeet v3 and Cohere Transcribe 2 locally using Vulkan GPU or CPU.
-- Manage models in expandable groups in Settings. Download, select, delete or open the model folder in Explorer.
+- Manage models in expandable groups on the Models page. Download, select, delete or open the model folder in Explorer.
 - Choose System, Light or Dark appearance.
 - Choose from 11 interface languages, including Dutch, with right-to-left layouts for Arabic and Urdu.
 
@@ -46,15 +40,15 @@ Open Settings to check for updates, view release notes or disable automatic chec
 
 ## Build a release
 
-On Windows with the .NET 10 SDK, run `.\build.ps1 -Version 1.2.0`. The script replaces the contents of `artifacts/release/1.2.0`.
+On Windows with the .NET 10 SDK, run `.\build.ps1 -Version 1.3.0`. The script replaces the contents of `artifacts/release/1.3.0`.
 
-Attach these assets to the GitHub release tagged `v1.2.0`.
+Attach these assets to the GitHub release tagged `v1.3.0`.
 
 - `WhisperStudio-win-Setup.exe` for installation
 - `WhisperStudio-win-Portable.zip` for portable use
-- `releases.win.json` and `WhisperStudio-1.2.0-full.nupkg` for in-app updates
+- `releases.win.json` and `WhisperStudio-1.3.0-full.nupkg` for in-app updates
 
-Prereleases use a version such as `.\build.ps1 -Version 1.3.0-beta.1`. Select **Set as a pre-release** on GitHub. Only people who enabled **Include prereleases** are offered it. Keep `releases.win.json` and the `.nupkg` attached to old releases, because the version list in Settings restores from them.
+Prereleases use a version such as `.\build.ps1 -Version 1.4.0-beta.1`. Select **Set as a pre-release** on GitHub. Only people who enabled **Include prereleases** are offered it. Keep `releases.win.json` and the `.nupkg` attached to old releases, because the version list in Settings restores from them.
 
 Keep `assets.win.json` for Velopack CLI publishing. `RELEASES` is for legacy Squirrel clients.
 

@@ -12,7 +12,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <Product>Whisper Studio</Product>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <RootNamespace>WhisperStudio</RootNamespace>
     <AssemblyName>WhisperStudio</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>

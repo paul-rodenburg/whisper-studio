@@ -1,43 +1,53 @@
-# Whisper Studio 1.2.0
+# Whisper Studio 1.3.0
 
-## New in 1.2
+Version 1.3 adds many more speech models, local AI tools for your transcripts and a dedicated Models page. Transcription and AI tools run on your PC.
 
-- Open **Models** for device suggestions, model comparisons, local speed tests and storage management. Switch between simple and advanced controls in Settings.
-- Follow the interactive first transcription guide, pause and resume a batch, see overall progress and optionally receive Windows notifications.
-- Review playback with a selectable waveform and synchronized highlighting. Open **Tools** for uncertain words, speakers, transcript comparisons, subtitle previews and version history.
-- Use the **Translation** and **Summary** tabs, add local grammar corrections, create chapters and ask questions with timestamp links.
-- Enable automatic translation and summary exports under **Settings → After transcription**.
-- Opt in to prereleases or restore an earlier version from a list under **Settings → Updates**.
+## Highlights
 
-- Find one recommended model per task and compare speed and accuracy picks. Preview translation and summary models before downloading.
-- Right-click a queued file to customize the model, language, speakers, cleanup, vocabulary, time range and automatic export.
-- Reorder the queue, transcribe just one file or run it again while keeping the original transcript and edits.
-- Review words with clickable timestamps and confidence markers in Whisper transcripts.
-- Edit subtitle timing, split or merge subtitles, and transcribe a selected range again.
-- Use custom vocabulary, preview audio cleanup, and record system audio with an optional microphone.
-- Save transcription presets, queue files from watch folders, and resume interrupted batches.
-- Find matches in transcript history and save bookmarks with notes.
-- Export Word and Markdown documents, translate transcripts and generate summaries locally.
-- Download Ollama, browse model sizes and quantizations, and manage installed models under **Models → Translation and summaries**.
-- Pick separate models for translation and summaries. TranslateGemma supports source and target language selection for timed subtitles.
-- View the installed version under **Settings → Updates and help**.
+- **18 speech models instead of 5.** Choose from the full Whisper range, four Parakeet models, and Cohere Transcribe 2 and 2 Nano.
+- **Translation and Summary tabs.** Translate or summarize a transcript with a local AI model, right next to the original.
+- **Ask questions about a transcript.** Answers link to the moment in the recording they are based on.
+- **Pause and resume.** Put a batch on hold and continue where it left off.
+- **Earlier versions.** Go back to an older release from a list in Settings.
 
-## Updates and transcription basics
-- Automatic update checks with Velopack and manual checks in Settings.
-- Markdown release notes and a reusable getting-started guide.
-- Transcription progress and estimated finish time.
-- Bundled FFmpeg and FFprobe for local media decoding.
-- Open the GitHub repository from Settings.
+## Models
 
-## Transcription and review
-- Searchable history and automatic saving.
-- Media playback with clickable timestamps.
-- Edit, delete, undo, search and replace transcript text.
-- Speaker identification and automatic batch export.
-- Live microphone transcription.
+- Models now have their own page in the sidebar. It suggests a model that fits your memory and graphics card.
+- Compare download size, languages, speed and memory use, with accuracy figures where published. You can also run a speed test on your own PC.
+- See which models are recommended, fastest and most accurate.
+- Choose between file sizes and precisions in **Advanced mode**. Simple mode hides these settings.
+- See how much space models use and remove the ones you don't need.
 
-## Models and appearance
-- Choose among 12 Whisper models, Parakeet v2, v3, JA and JA Dialogue, and Cohere Transcribe 2 and 2 Nano.
-- Compare file sizes and precision in Settings. Install multiple variants side by side and select a separate Nemotron speaker model.
-- Expandable model groups, download and deletion, and an Open models folder button.
-- System, Light and Dark themes and 11 interface languages.
+## Transcribing
+
+- A step-by-step guide helps you download a model and transcribe your first file.
+- Right-click a file to set its own model, language, speakers, audio cleanup, vocabulary, time range or export.
+- Reorder the queue, transcribe a single file, or run a file again and keep the earlier transcript.
+- Follow total progress and the estimated finish time for a whole batch.
+- Get a Windows notification when a file or batch finishes. Turn this on in Settings.
+- When a file fails, retry it, switch to the CPU or download the missing model straight from the error message.
+
+## Reviewing and editing
+
+- Click the waveform to jump through a recording, or drag to select a part of it.
+- Words light up as they are spoken in Whisper transcripts. Other models highlight the segment.
+- Step through words the model was unsure about in Whisper transcripts.
+- Name speakers, give them colors and see how long each one spoke.
+- Compare two transcripts side by side, for example from different models.
+- Preview subtitles on your video with your choice of font, size, color and position.
+- Restore any of the last 25 versions of an edited transcript.
+
+## Local AI tools
+
+- Download Ollama and its models from within the app, with separate models for translation and summaries.
+- Correct grammar and punctuation, and review the changes before saving.
+- Generate chapters with titles and timestamps.
+- Translate, summarize and export automatically after each transcription.
+
+AI results can contain mistakes. Check names, numbers and decisions before you share them.
+
+## Updates and languages
+
+- Choose to receive prereleases, or restore an earlier version, under **Settings → Updates**. Restoring turns off automatic updates. Versions 1.2 and older don't have this list.
+- More of the app is translated in all 11 languages, including error messages and playback buttons.
+- Fixed release notes that could be missing when an update was available.
