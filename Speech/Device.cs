@@ -10,6 +10,15 @@ public record Device(string Name, int? Index)
 
     public static IReadOnlyList<Device> Available { get; } = Enumerate();
 
+    private static QueryMemory? memory;
+    private delegate void QueryMemory(int index, out nuint free, out nuint total);
+    public (long Free, long Total) VideoMemory()
+    {
+        if (Index is not int id || memory == null) return default;
+        memory(id, out var free, out var total);
+        return ((long)free, (long)total);
+    }
+
     private delegate int CountDevices();
     private delegate void DescribeDevice(int index, [Out] byte[] name, nuint length);
 
@@ -22,6 +31,8 @@ public record Device(string Name, int? Index)
             var path = Path.Combine(AppContext.BaseDirectory, "runtimes", "vulkan", "win-x64", "ggml-vulkan-whisper.dll");
             var handle = NativeLibrary.Load(path, typeof(Device).Assembly,
                 DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.System32);
+            if (NativeLibrary.TryGetExport(handle, "ggml_backend_vk_get_device_memory", out var address))
+                memory = Marshal.GetDelegateForFunctionPointer<QueryMemory>(address);
             var count = Marshal.GetDelegateForFunctionPointer<CountDevices>(
                 NativeLibrary.GetExport(handle, "ggml_backend_vk_get_device_count"))();
             var describe = Marshal.GetDelegateForFunctionPointer<DescribeDevice>(

@@ -124,7 +124,8 @@ public sealed partial class MainWindow
         Sidebar.SelectedItem = Sidebar.SettingsItem;
         await Task.Delay(350);
         UpdateProgressText(() => FormatFinishEstimate(.5, new DateTime(2026, 1, 1, 14, 30, 0)));
-        SetUpdateStatus(() => L.CheckingUpdates);
+        lastUpdateCheck = new DateTimeOffset(2026, 1, 1, 14, 30, 0, TimeSpan.Zero);
+        SetUpdateStatus(() => L.UpToDate);
         for (int i = 0; i < Interfaces.Length; i++)
         {
             var code = Interfaces[i].Code;
@@ -135,12 +136,17 @@ public sealed partial class MainWindow
                 Windows.UI.Color.FromArgb(255,32,32,32) : Windows.UI.Color.FromArgb(255,243,243,243));
             var saved = ReadAppearance();
             File.AppendAllText("artifacts/smoke.log", $"{code} {PageTitle.Text} {ThemePicker.Header} {LanguageLabel.Text} {Root.ActualTheme}\n");
+            var updateBounds = UpdatesCard.TransformToVisual(SettingsPane).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, UpdatesCard.ActualWidth, UpdatesCard.ActualHeight));
+            if (UpdatesCard.ActualWidth <= 0 || updateBounds.Left < 0 || updateBounds.Right > SettingsPane.ActualWidth + 1)
+                throw new Exception("Updates card is outside Settings.");
             if (code is "nl" or "ar") await Capture("settings-" + code);
             foreach (var label in typeof(Labels).GetProperties().Where(p => p.PropertyType == typeof(string)))
                 if (string.IsNullOrWhiteSpace((string?)label.GetValue(L))) throw new Exception($"Missing {code} {label.Name}");
-            if ((string)AutoUpdates.Header != L.AutoUpdateChecks || (string)AutoUpdates.OnContent != L.On ||
+            if (AutoUpdateTitle.Text != L.AutomaticUpdates || (string)AutoUpdates.OnContent != L.On ||
                 VersionLabel.Text != L.Format(L.AppVersion, InstalledVersion) ||
-                UpdateStatus.Text != L.CheckingUpdates || !EtaLabel.Text.Contains(L.Format(L.EstimatedFinish,
+                !UpdateStatus.Text.StartsWith(L.UpToDate) || !UpdateStatus.Text.Contains(L.Format(L.UpdateLastChecked,
+                    lastUpdateCheck.Value.ToLocalTime().ToString("g", L.Culture))) || !EtaLabel.Text.Contains(L.Format(L.EstimatedFinish,
                     new DateTime(2026, 1, 1, 14, 30, 0).ToString("t", L.Culture))) ||
                 (code == "nl" && !EtaLabel.Text.Contains("Geschatte eindtijd 14:30")))
                 throw new Exception($"Update or progress localization failed for {code}");
@@ -205,7 +211,7 @@ public sealed partial class MainWindow
         ModelPicker.SelectedItem = Speech.Model.All.First(m => m.Family == ModelFamily.Cohere);
         LanguageMenu.ShowAt(LanguagePicker);
         await Task.Delay(500);
-        if (LanguageResults.Items.Count != 15 || SelectedLanguage.Code != null ||
+        if (LanguageResults.Items.Count != 15 || LanguageResults.SelectedItem as Language != cohereLanguage ||
             Language.Search("Swedish", Language.Cohere).Length != 0)
             throw new Exception("Cohere languages were not filtered.");
         SelectLanguage(Language.Cohere.First(l => l.Code == "fr"));
@@ -213,6 +219,12 @@ public sealed partial class MainWindow
         ModelPicker.SelectedItem = Speech.Model.All.First(m => m.IsParakeet);
         if (LanguagePicker.IsEnabled || LanguageLabel.Text != Language.Parakeet[0].Name)
             throw new Exception("Parakeet language mode changed.");
+        foreach (var fixedModel in Speech.Model.All.Where(m => m.FixedLanguage != null).DistinctBy(m => m.GroupName))
+        {
+            ModelPicker.SelectedItem = fixedModel;
+            if (Model != fixedModel || LanguagePicker.IsEnabled || SelectedLanguage.Code != fixedModel.FixedLanguage)
+                throw new Exception($"Incorrect fixed language for {fixedModel}");
+        }
         ModelPicker.SelectedIndex = 0;
         if (LanguageLabel.Text != "Dutch") throw new Exception("Whisper selection was lost.");
         SelectLanguage(Language.Whisper[0]);
@@ -221,9 +233,13 @@ public sealed partial class MainWindow
 
     private async Task TestSidebarAsync()
     {
-        Sidebar.SelectedItem = Sidebar.SettingsItem;
+        Sidebar.SelectedItem = ModelsItem;
         WhisperSection.IsExpanded = ParakeetSection.IsExpanded = false;
         CohereSection.IsExpanded = true;
+        var badges = Speech.Model.All.Select(m => ModelPicks.For(m)).ToArray();
+        if (Enum.GetValues<ModelLabel>().Any(label => badges.Count(p => p?.Label == label) != 1) ||
+            Speech.Model.SpeakerModels.Count(m => ModelPicks.For(m)?.Label == ModelLabel.Recommended) != 1)
+            throw new Exception("Duplicate or missing speech badges.");
         await Capture("cohere-settings");
         if (!CohereSection.IsExpanded || WhisperSection.IsExpanded || ParakeetSection.IsExpanded)
             throw new Exception("Independent expanders failed.");
@@ -232,20 +248,22 @@ public sealed partial class MainWindow
         if (CohereSection.IsExpanded) throw new Exception("Cohere did not collapse.");
         WhisperSection.IsExpanded = ParakeetSection.IsExpanded = CohereSection.IsExpanded = SpeakerSection.IsExpanded = true;
         await Task.Delay(350);
+        ModelsPane.ChangeView(null, WhisperSection.TransformToVisual(ModelsPane).TransformPoint(default).Y + ModelsPane.VerticalOffset - 10, null, true);
+        await Task.Delay(400);
         foreach (bool open in new[] { true, false, true })
         {
             Sidebar.IsPaneOpen = open;
             await Capture(open ? "settings" : "settings-compact");
-            if (Sidebar.IsPaneOpen != open || SettingsPane.Visibility != Microsoft.UI.Xaml.Visibility.Visible)
+            if (Sidebar.IsPaneOpen != open || ModelsPane.Visibility != Microsoft.UI.Xaml.Visibility.Visible)
                 throw new Exception("Sidebar did not switch display mode in Settings.");
-            var buttonLeft = ModelsFolderButton.TransformToVisual(SettingsPane).TransformPoint(default).X;
+            var buttonLeft = ModelsFolderButton.TransformToVisual(ModelsPane).TransformPoint(default).X;
             if (ModelsFolderButton.ActualWidth <= 0 || buttonLeft < 0 ||
-                buttonLeft + ModelsFolderButton.ActualWidth > SettingsPane.ActualWidth)
+                buttonLeft + ModelsFolderButton.ActualWidth > ModelsPane.ActualWidth)
                 throw new Exception("Open models folder button is outside Settings.");
             foreach (var row in modelRows)
             {
-                var left = row.TransformToVisual(SettingsPane).TransformPoint(default).X;
-                var right = SettingsPane.ActualWidth - left - row.ActualWidth;
+                var left = row.TransformToVisual(ModelsPane).TransformPoint(default).X;
+                var right = ModelsPane.ActualWidth - left - row.ActualWidth;
                 File.AppendAllText("artifacts/smoke.log", $"Pane open={open}, left={left:F1}, right={right:F1}\n");
                 if (left < 0 || right < 0 || row.ActualWidth <= 0 || Math.Abs(left - right) > 2)
                     throw new Exception("Settings model actions are off screen or misaligned.");
@@ -256,10 +274,27 @@ public sealed partial class MainWindow
     private async Task TestSettingsAsync()
     {
         await TestSidebarAsync();
-        if (SettingsPane.Visibility != Microsoft.UI.Xaml.Visibility.Visible || WhisperRows.Children.Count != 3 ||
-            ParakeetRows.Children.Count != 1 || CohereRows.Children.Count != 1)
+        if (ModelsPane.Visibility != Microsoft.UI.Xaml.Visibility.Visible || WhisperRows.Children.Count != 12 ||
+            ParakeetRows.Children.Count != 4 || CohereRows.Children.Count != 2 || SpeakerRows.Children.Count != 1)
             throw new Exception("Sidebar or model grouping failed");
 
+        ModelsPane.ChangeView(null, CohereSection.TransformToVisual(ModelsPane).TransformPoint(default).Y + ModelsPane.VerticalOffset - 10, null, true);
+        await Capture("speech-labels");
+        if (ChildrenOf(CohereRows).OfType<ModelBadge>().Count(b => b.Visibility == Microsoft.UI.Xaml.Visibility.Visible) != 2)
+            throw new Exception("Cohere labels were not displayed.");
+        var tiny = Speech.Model.All.Single(m => m.RemotePath == "q5_1/ggml-tiny.en.bin");
+        var tinyRow = modelRows.Single(r => r.Item.GroupName == tiny.GroupName);
+        tinyRow.ShowVariant(tiny);
+        if (Model == tiny || tinyRow.Item != tiny) throw new Exception("Browsing a variant changed the active model.");
+        tinyRow.ShowVariant(Speech.Model.All.First(m => m.GroupName == tiny.GroupName));
+        SetModelChoices(tiny);
+        if (Model != tiny || ReadSelection() != tiny || LanguagePicker.IsEnabled ||
+            tinyRow.Item != tiny)
+            throw new Exception("Saved precision or fixed language was lost.");
+        SelectSpeaker(Speech.Model.SpeakerModels.Last().RemotePath);
+        if (Model != tiny || modelRows.Single(r => r.Item.Family == ModelFamily.Diarization).Item != selectedSpeaker)
+            throw new Exception("Speaker and transcription choices must remain independent.");
+        SelectSpeaker(null);
         var parakeet = Speech.Model.All.First(m => m.IsParakeet);
         if (parakeet.Cached)
         {
@@ -268,7 +303,7 @@ public sealed partial class MainWindow
                 throw new Exception("Saved model selection failed.");
         }
         var testDirectory = Directory.CreateTempSubdirectory("WhisperModelTest-");
-        var testModel = Speech.Model.All[0] with { CacheDirectory = testDirectory.FullName };
+        var testModel = tiny with { CacheDirectory = testDirectory.FullName };
         try
         {
             var task = DownloadAsync(testModel);
@@ -460,12 +495,101 @@ public sealed partial class MainWindow
         File.AppendAllText("artifacts/smoke.log", "Live PCM input PASS\n");
     }
 
+    private async Task TestTextModelsAsync()
+    {
+        var original = studioOptions;
+        try
+        {
+            Sidebar.SelectedItem = ModelsItem;
+            TextModelsSection.IsExpanded = true;
+            await Task.Delay(400);
+            while (textOperation != null || catalogRequest != null) await Task.Delay(100);
+            if (families.Length < 6 || TextVariant.Items.Count < 8) throw new Exception("Text catalog is empty.");
+            var buttons = TextPicks.Children.OfType<Microsoft.UI.Xaml.Controls.Button>().ToArray();
+            if (buttons.Length != 6) throw new Exception("Missing task picks.");
+            foreach (var picks in new[] { ModelPicks.Translation, ModelPicks.Summary })
+            {
+                var tags = OllamaCatalog.Fallback(picks.Recommended.Split(':')[0]);
+                foreach (var label in Enum.GetValues<ModelLabel>())
+                {
+                    var tag = tags.Single(t => t.Name == picks[label]);
+                    if (ModelPicks.For(tag)?.Label != label || buttons.Count(b => (string)b.Content == tag.Name) != 1)
+                        throw new Exception("Incorrect or duplicate text model badge.");
+                }
+            }
+            if (ModelPicks.For(new OllamaTag("qwen3:4b-q4_K_M")) != null) throw new Exception("A different tag inherited a badge.");
+            var recommended = buttons.Single(b => (string)b.Content == ModelPicks.Translation.Recommended);
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(recommended);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+            await Task.Delay(300);
+            while (catalogRequest != null) await Task.Delay(100);
+            if (TextVariant.SelectedItem is not OllamaTag pick || pick.Name != ModelPicks.Translation.Recommended ||
+                original != studioOptions) throw new Exception("Model preview changed preferences or chose the wrong tag.");
+            await BrowseAsync("qwen3:4b-q4_K_M");
+            if (TextVariant.SelectedItem is not OllamaTag { Name: "qwen3:4b-q4_K_M" })
+                throw new Exception("Exact tag entry failed.");
+            await BrowseAsync("example:cloud");
+            if (TextVariant.Items.Count != 0 || PullModel.IsEnabled) throw new Exception("Cloud model was selectable.");
+            FamilySearch.Text = "translategemma";
+            await BrowseAsync(FamilySearch.Text);
+            if (TextVariant.Items.Count < 3) throw new Exception("Missing translation sizes.");
+            runtimeVersion = OllamaRuntime.Version;
+            localModels = [
+                new("translategemma:4b", 3298866368, ["completion"], null, null),
+                new("qwen3:4b", 2500000000, ["completion"], null, null),
+                new("nomic-embed-text:latest", 274000000, ["embedding"], null, null)
+            ];
+            SaveTextChoices(localModels[0].Name, localModels[1].Name);
+            var saved = ReadLocal(StudioOptionsPath, new StudioOptions());
+            if (saved.TranslationModel != "translategemma:4b" || saved.SummaryModel != "qwen3:4b" ||
+                LocalModels.Children.Count != 3 || PullModel.IsEnabled) throw new Exception("Text model choices were lost.");
+            for (int i = 0; i < localModels.Length; i++)
+            {
+                var row = (Microsoft.UI.Xaml.Controls.Grid)LocalModels.Children[i];
+                var actions = (Microsoft.UI.Xaml.Controls.StackPanel)row.Children[1];
+                if (actions.Children.Count != new[] { 2, 3, 1 }[i]) throw new Exception("Wrong model capabilities.");
+            }
+            await Task.Delay(400);
+            ModelsPane.ChangeView(null, TextModelsSection.TransformToVisual(ModelsPane).TransformPoint(default).Y + ModelsPane.VerticalOffset - 10, null, true);
+            await Capture("text-models");
+            InterfacePicker.SelectedIndex = 1;
+            ThemePicker.SelectedIndex = 2;
+            Sidebar.IsPaneOpen = false;
+            Root.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255,32,32,32));
+            await Capture("text-models-nl");
+            if (!ChildrenOf(LocalModels).OfType<Microsoft.UI.Xaml.Controls.TextBlock>().Any(t => t.Text == $"{L.TextSummary} · {L.Recommended}"))
+                throw new Exception("Summary badge was not localized.");
+            if (TranslationModel != saved.TranslationModel || SummaryModel != saved.SummaryModel ||
+                !TextModelSummary.Text.Contains("Samenvatting")) throw new Exception("Changing language lost text model preferences.");
+            File.AppendAllText("artifacts/smoke.log", "Text models PASS\n");
+        }
+        finally
+        {
+            studioOptions = original;
+            WriteJson(StudioOptionsPath, studioOptions);
+        }
+    }
+
     private async Task SmokeTestAsync()
     {
         try
         {
             Root.Background = (Microsoft.UI.Xaml.Media.Brush)App.Current.Resources["ApplicationPageBackgroundThemeBrush"];
             File.WriteAllText("artifacts/smoke.log", "");
+            if (Environment.GetCommandLineArgs().Contains("--studio-ai-only")) { await TestAiAsync(); return; }
+            if (Environment.GetCommandLineArgs().Contains("--notify-only")) { await TestNotificationsAsync(); return; }
+            if (Environment.GetCommandLineArgs().Contains("--translations-only")) { await TestTranslationsAsync(); return; }
+            if (Environment.GetCommandLineArgs().Contains("--studio-only")) { await TestStudioAsync(); return; }
+            if (Environment.GetCommandLineArgs().Contains("--file-options-only"))
+            {
+                await TestFileOptionsAsync();
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--text-models-only"))
+            {
+                await TestTextModelsAsync();
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--restore-only"))
             {
                 if (L.Code != "nl" || PageTitle.Text != "Transcriberen" || Root.ActualTheme != Microsoft.UI.Xaml.ElementTheme.Dark ||
@@ -503,11 +627,11 @@ public sealed partial class MainWindow
             }
             if (Environment.GetCommandLineArgs().Contains("--folder-only"))
             {
-                Sidebar.SelectedItem = Sidebar.SettingsItem;
+                Sidebar.SelectedItem = ModelsItem;
                 await Task.Delay(350);
                 string cache = Speech.Model.Folder;
                 if (Microsoft.UI.Xaml.Controls.ToolTipService.GetToolTip(ModelsFolderButton) as string != cache ||
-                    Speech.Model.All.Append(Speech.Model.Speakers).Any(m => Path.GetDirectoryName(m.LocalPath) != cache))
+                    Speech.Model.Catalog.Any(m => Path.GetDirectoryName(m.LocalPath) != cache))
                     throw new Exception("Models folder path does not match the cache.");
                 OpenModelsFolder(ModelsFolderButton, null!);
                 for (int attempt = 0; attempt < 200 && !ModelsFolderButton.IsEnabled; attempt++)
@@ -525,17 +649,23 @@ public sealed partial class MainWindow
             }
             await TestLanguageSearchAsync();
             if (Environment.GetCommandLineArgs().Contains("--languages-only")) return;
+            if (Environment.GetCommandLineArgs().Contains("--models-only"))
+            {
+                await TestSettingsAsync();
+                return;
+            }
             await Capture("empty");
             await TestSettingsAsync();
-            foreach (var index in Speech.Model.All.GroupBy(m => m.Family).Select(g => Array.IndexOf(Speech.Model.All, g.First())))
+            foreach (var model in Speech.Model.All.DistinctBy(m => m.Family))
             {
-                ModelPicker.SelectedIndex = index;
+                SetModelChoices(model);
+                int index = ModelPicker.SelectedIndex;
                 if (Model.Family == ModelFamily.Cohere)
                 {
                     if (SelectedLanguage.Code != "fr") throw new Exception("Lost the Cohere language selection.");
                     SelectLanguage(Language.Cohere[0]);
                 }
-                if (LanguagePicker.IsEnabled == Model.IsParakeet) throw new Exception("Language selection state incorrect");
+                if (LanguagePicker.IsEnabled != Model.CanSelectLanguage) throw new Exception("Language selection state incorrect");
                 AddPaths(new[] { "jfk.wav", "missing.wav", "test.mp4", "test.mp4" }.Select(p => Path.GetFullPath("artifacts/" + p)));
                 if (jobs.Count != 3 || !RunButton.IsEnabled) throw new Exception("Failed to prepare queue");
                 RunOrStop(this, null!);

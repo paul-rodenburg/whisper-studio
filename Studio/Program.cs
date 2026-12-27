@@ -7,6 +7,8 @@ public static class Program
     {
         Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        // Built-in control text, like the media buttons, otherwise follows Windows. Set it before XAML loads.
+        MainWindow.ApplyControlLanguage(MainWindow.StartupAppearance().Language);
         Microsoft.UI.Xaml.Application.Start(_ =>
         {
             var context = new Microsoft.UI.Dispatching.DispatcherQueueSynchronizationContext(

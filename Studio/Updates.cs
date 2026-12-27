@@ -7,18 +7,16 @@ using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Velopack;
-using Velopack.Sources;
 
 namespace WhisperStudio;
 
 public sealed partial class MainWindow
 {
-    private const string Repository = "https://github.com/paul-rodenburg/whisper-studio";
-    private readonly UpdateManager updates = new(new GithubSource(Repository, null, false));
+    private UpdateManager updates = new(new ReleaseSource(prereleases: false));
     private bool syncingUpdates;
     private bool checkingUpdates;
     private string UpdatePreferences => Path.Combine(dataFolder, "updates.json");
-    private sealed record UpdatePreferencesData(bool Automatic = true, string? SeenVersion = null);
+    private sealed record UpdatePreferencesData(bool Automatic = true, string? SeenVersion = null, bool Prereleases = false);
     private UpdatePreferencesData updatePreferences = new();
     private string InstalledVersion
     {
@@ -31,7 +29,22 @@ public sealed partial class MainWindow
         }
     }
 
-    private void RefreshVersionLabel() => VersionLabel.Text = L.Format(L.AppVersion, InstalledVersion);
+    private void RefreshVersionLabel()
+    {
+        var version = L.Format(L.AppVersion, InstalledVersion);
+        VersionLabel.Text = updates.IsInstalled && !updates.IsPortable ? $"{version} · {L.Installed}" : version;
+    }
+
+    private void UpdateHeaderSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (UpdateActions == null) return;
+        bool stacked = args.NewSize.Width < 550;
+        Grid.SetRow(UpdateActions, stacked ? 1 : 0);
+        Grid.SetColumn(UpdateActions, stacked ? 0 : 1);
+        Grid.SetColumnSpan(UpdateActions, stacked ? 2 : 1);
+        UpdateActions.Margin = new Thickness(0, stacked ? 12 : 0, 0, 0);
+        UpdateActions.Orientation = args.NewSize.Width < 360 ? Orientation.Vertical : Orientation.Horizontal;
+    }
 
     private void InitializeUpdates()
     {
@@ -44,6 +57,8 @@ public sealed partial class MainWindow
         RefreshVersionLabel();
         syncingUpdates = true;
         AutoUpdates.IsOn = updatePreferences.Automatic;
+        Prereleases.IsOn = updatePreferences.Prereleases;
+        if (updatePreferences.Prereleases) updates = new(new ReleaseSource(prereleases: true));
         syncingUpdates = false;
     }
 
@@ -78,26 +93,40 @@ public sealed partial class MainWindow
     private async void CheckUpdatesClick(object sender, RoutedEventArgs args) => await CheckUpdatesAsync(true);
 
     private Func<string>? updateStatusText;
+    private DateTimeOffset? lastUpdateCheck;
+
+    private void RefreshUpdateStatus()
+    {
+        if (updateStatusText == null) return;
+        string message = updateStatusText();
+        UpdateStatus.Text = lastUpdateCheck is { } time
+            ? $"{message} {L.Format(L.UpdateLastChecked, time.ToLocalTime().ToString("g", L.Culture))}"
+            : message;
+        UpdateStatus.Visibility = Visibility.Visible;
+    }
 
     private void SetUpdateStatus(Func<string> message)
     {
         updateStatusText = message;
-        UpdateStatus.Text = message();
+        RefreshUpdateStatus();
     }
 
     private async Task CheckUpdatesAsync(bool manual)
     {
-        if (checkingUpdates || closing) return;
+        if (checkingUpdates || restoring != null || closing) return;
         if (!updates.IsInstalled)
         {
             if (manual) SetUpdateStatus(() => L.UseVelopackSetup);
             return;
         }
         checkingUpdates = true;
+        RefreshUpdateControls();
         SetUpdateStatus(() => L.CheckingUpdates);
         try
         {
             var available = await updates.CheckForUpdatesAsync();
+            if (closing) return;
+            lastUpdateCheck = DateTimeOffset.Now;
             if (available == null) { SetUpdateStatus(() => L.UpToDate); return; }
             var asset = available.TargetFullRelease;
             SetUpdateStatus(() => L.Format(L.UpdateAvailable, asset.Version));
@@ -108,7 +137,7 @@ public sealed partial class MainWindow
                 {
                     XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
                     Title = L.Format(L.UpdateTo, asset.Version),
-                    Content = MarkdownView(await FetchNotesAsync(asset.Version.ToString())),
+                    Content = MarkdownView(await NotesForAsync(asset)),
                     PrimaryButtonText = L.DownloadUpdate, CloseButtonText = L.Later
                 };
                 if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
@@ -121,7 +150,7 @@ public sealed partial class MainWindow
             var restart = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection, Title = L.Format(L.UpdateReady, asset.Version),
-                Content = MarkdownView(await FetchNotesAsync(asset.Version.ToString())),
+                Content = MarkdownView(await NotesForAsync(asset)),
                 PrimaryButtonText = L.RestartNow, CloseButtonText = L.Later
             };
             if (await restart.ShowAsync() == ContentDialogResult.Primary && !Busy && !live)
@@ -132,10 +161,18 @@ public sealed partial class MainWindow
             SetUpdateStatus(() => L.UpdateFailed);
             if (manual && !closing) await ShowError(ex);
         }
-        finally { checkingUpdates = false; }
+        finally
+        {
+            checkingUpdates = false;
+            RefreshUpdateControls();
+        }
     }
 
     private static readonly HttpClient NotesClient = new();
+    // The update feed carries the notes. Release tags can be shorter than the version.
+    private async Task<string> NotesForAsync(VelopackAsset asset) =>
+        string.IsNullOrWhiteSpace(asset.NotesMarkdown) ? await FetchNotesAsync(asset.Version.ToString()) : asset.NotesMarkdown;
+
     private async Task<string> FetchNotesAsync(string version)
     {
         if (version == InstalledVersion && File.Exists(Path.Combine(AppContext.BaseDirectory, "ReleaseNotes.md")))
@@ -235,16 +272,37 @@ public sealed partial class MainWindow
 
     private async Task ShowOnboardingAsync()
     {
-        var dialog = new ContentDialog
+        if (Busy || download != null) return;
+        var model = suggestion ?? Model;
+        var options = Speech.Model.All.DistinctBy(m => m.GroupName).ToArray();
+        var picker = OptionPicker(L.Model, options, Math.Max(0, Array.IndexOf(options, model)));
+        var size = Message("");
+        void ShowSize()
         {
-            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, FlowDirection = Sidebar.FlowDirection,
-            Title = L.GettingStarted,
-            Content = MarkdownView($"### {L.Transcribe}\n{L.OnboardingTranscribe}\n\n### {L.Export}\n{L.OnboardingReview}\n\n### {L.Record}\n{L.OnboardingRecord}"),
-            CloseButtonText = L.GetStarted
-        };
-        await dialog.ShowAsync();
+            if (picker.SelectedItem is Speech.Model item)
+                size.Text = $"{(item.Cached ? L.Installed : L.Download)} · {item.Bytes / 1e6:0} MB";
+        }
+        picker.SelectionChanged += (_, _) => ShowSize();
+        ShowSize();
+        var step = FeatureDialog($"{L.GettingStarted} · 1/3", Fields(MarkdownView(L.OnboardingTranscribe), picker, size), L.Use);
+        if (await step.ShowAsync() != ContentDialogResult.Primary || picker.SelectedItem is not Speech.Model selected) return;
+        Sidebar.SelectedItem = TranscribeItem;
+        SetModelChoices(selected);
+        if (!selected.Cached)
+        {
+            if (await FeatureDialog(L.Download, Message($"{selected.Name} · {selected.Bytes / 1e6:0} MB"), L.Download).ShowAsync() != ContentDialogResult.Primary) return;
+            try { await DownloadAsync(selected); }
+            catch (Exception ex) { await ShowError(ex); return; }
+            if (!selected.Cached || closing) return;
+        }
+        if (await FeatureDialog($"{L.GettingStarted} · 2/3", MarkdownView(L.OnboardingRecord + "\n\n" + L.Drop), L.Add).ShowAsync() != ContentDialogResult.Primary) return;
+        await PickFilesAsync();
+        if (closing || Busy || !jobs.Any(j => j.Stage == Stage.Waiting)) return;
+        var first = jobs.First(j => j.Stage == Stage.Waiting);
+        if (await FeatureDialog($"{L.GettingStarted} · 3/3", Message($"{first.Name}\n{selected.Name} · {SelectedLanguage.Name}\n\n{L.OnboardingReview}"), L.OnlyThisFile).ShowAsync() == ContentDialogResult.Primary)
+            await RunOneAsync(first);
     }
 
     private async void GitHubClick(object sender, RoutedEventArgs args) =>
-        await Windows.System.Launcher.LaunchUriAsync(new Uri(Repository));
+        await Windows.System.Launcher.LaunchUriAsync(new Uri(ReleaseCatalog.Repository));
 }

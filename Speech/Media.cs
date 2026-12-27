@@ -78,7 +78,7 @@ public static class Media
         try { return Process.Start(info)!; }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new InvalidOperationException("Cannot start the bundled FFmpeg. Repair or reinstall Whisper Studio.", ex);
+            throw new SpeechException(SpeechError.Ffmpeg, inner: ex);
         }
     }
 
@@ -127,7 +127,7 @@ public static class Media
             if (decoder.ExitCode != 0)
             {
                 string detail = (await errors).Trim();
-                throw new InvalidDataException("Cannot read the audio track. " + detail[..Math.Min(detail.Length, 400)]);
+                throw new SpeechException(SpeechError.Audio, detail[..Math.Min(detail.Length, 400)]);
             }
         }
         finally

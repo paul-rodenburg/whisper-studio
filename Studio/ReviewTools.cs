@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     {
         if ((sender as FrameworkElement)?.DataContext is not Cue { Words.Length: > 0 } cue)
         {
-            await FeatureDialog(L.FeatureWordreview, Message("Word timings and confidence scores are available on new Whisper transcripts.")).ShowAsync();
+            await FeatureDialog(L.FeatureWordreview, Message(U("WordsUnavailable"))).ShowAsync();
             return;
         }
         var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 5 };
@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         try
         {
             await FeatureDialog(L.FeatureWordreview, Fields(
-                Message("Select a word to play it. ⚠ marks confidence below 60%."),
+                Message(U("WordsHint")),
                 new ScrollViewer { MaxHeight = 340, Content = grid })).ShowAsync();
         }
         finally { timer.Stop(); }
@@ -73,10 +73,10 @@ public sealed partial class MainWindow
         if (Busy || Selected is not Job job || (sender as FrameworkElement)?.DataContext is not Cue cue) return;
         int index = job.Cues.IndexOf(cue);
         if (index < 0) return;
-        var start = new TextBox { Header = "Start (hh:mm:ss.fff)", Text = cue.Start.ToString("c") };
-        var end = new TextBox { Header = "End (hh:mm:ss.fff)", Text = cue.End.ToString("c") };
+        var start = new TextBox { Header = L.FileStart + " (hh:mm:ss.fff)", Text = cue.Start.ToString("c") };
+        var end = new TextBox { Header = L.FileEnd + " (hh:mm:ss.fff)", Text = cue.End.ToString("c") };
         var text = new TextBox { Header = L.Transcript, Text = cue.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true };
-        var split = new TextBox { Header = "Split time (hh:mm:ss.fff)", Text = (cue.Start + (cue.End - cue.Start) / 2).ToString("c") };
+        var split = new TextBox { Header = U("SplitTime") + " (hh:mm:ss.fff)", Text = (cue.Start + (cue.End - cue.Start) / 2).ToString("c") };
         var action = new ComboBox { Header = L.FeatureAction, ItemsSource = new[] { L.FeatureSavetimingandtext, L.FeatureSplitattextcursor, L.FeatureMergewithnext, L.FeatureRetranscribethistimerange }, SelectedIndex = 0 };
         var hint = Message("");
         var dialog = FeatureDialog(L.FeatureSubtitletiming, Fields(action, start, end, text, split, hint), L.Save);
@@ -84,8 +84,8 @@ public sealed partial class MainWindow
         {
             var lines = text.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             hint.Text = lines.Length > 2 || lines.Any(line => line.Length > 42)
-                ? "This subtitle exceeds two lines or 42 characters per line."
-                : "Place the cursor to split text. Retranscription uses the current model and spoken language.";
+                ? U("LongSubtitle")
+                : U("SplitHint");
         }
         text.TextChanged += (_, _) => Validate();
         Validate();
@@ -94,7 +94,7 @@ public sealed partial class MainWindow
             !TimeSpan.TryParseExact(end.Text.Trim(), "c", System.Globalization.CultureInfo.InvariantCulture, out var to) ||
             from < TimeSpan.Zero || to <= from)
         {
-            await ShowError(new ArgumentException("Enter a valid start and end time."));
+            await ShowError(new ArgumentException(U("BadTimes")));
             return;
         }
         var next = index + 1 < job.Cues.Count ? job.Cues[index + 1] : null;
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         if (index > 0 && from < job.Cues[index - 1].End ||
             action.SelectedIndex != 2 && next != null && to > next.Start)
         {
-            await ShowError(new ArgumentException("Choose a time range that does not overlap adjacent subtitles."));
+            await ShowError(new ArgumentException(U("Overlap")));
             return;
         }
         if (action.SelectedIndex == 3)
@@ -120,7 +120,7 @@ public sealed partial class MainWindow
                 at <= from || at >= to || string.IsNullOrWhiteSpace(text.Text[..cursor]) ||
                 string.IsNullOrWhiteSpace(text.Text[cursor..]))
             {
-                await ShowError(new ArgumentException("Place the cursor between words and choose a split time inside the subtitle."));
+                await ShowError(new ArgumentException(U("BadSplit")));
                 return;
             }
             job.Cues[index] = updated with { End = at, Text = text.Text[..cursor].Trim() };
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         if (Selected is not Job job || (sender as FrameworkElement)?.DataContext is not Cue cue) return;
         var marker = job.Bookmarks.FirstOrDefault(b => b.At == cue.Start);
         var note = new TextBox { Header = L.FeatureNote, Text = marker?.Note ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
-        var dialog = FeatureDialog($"Bookmark · {cue.Timestamp}", note, L.Save);
+        var dialog = FeatureDialog($"{L.FeatureBookmarkornote} · {cue.Timestamp}", note, L.Save);
         if (marker != null) dialog.SecondaryButtonText = L.Delete;
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.None) return;
@@ -192,7 +192,7 @@ public sealed partial class MainWindow
             entry.Click += (_, _) => PlayAt(bookmark.At);
             list.Children.Add(entry);
         }
-        if (list.Children.Count == 0) list.Children.Add(Message("Use the menu beside a subtitle to add a bookmark."));
+        if (list.Children.Count == 0) list.Children.Add(Message(U("NoBookmarks")));
         await FeatureDialog(L.FeatureBookmarks, new ScrollViewer { Content = list, MaxHeight = 350 }).ShowAsync();
     }
 }

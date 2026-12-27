@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         if (index < 0) return;
         job.Deletions.Clear();
         string? name = speaker.Length == 0 ? null : speaker;
-        job.Cues[index] = cue with { Text = text, Words = null, Speaker = name };
+        job.Cues[index] = cue with { Text = text, Words = cue.Text == text ? cue.Words : null, Speaker = name };
         if (rename && cue.HasSpeaker && name != cue.Speaker)
         {
             for (int i = 0; i < job.Cues.Count; i++)

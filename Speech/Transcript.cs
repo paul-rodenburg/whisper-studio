@@ -27,7 +27,7 @@ public static class Transcript
 
     public static async Task SaveUniqueAsync(string folder, string source, string text, string extension = ".txt")
     {
-        if (extension is not (".txt" or ".srt" or ".vtt")) throw new ArgumentException("Unsupported export format.");
+        if (extension is not (".txt" or ".srt" or ".vtt" or ".md")) throw new ArgumentException("Unsupported export format.");
         string stem = Path.GetFileNameWithoutExtension(source);
         for (int i = 1; ; i++)
         {

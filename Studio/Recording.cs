@@ -97,7 +97,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            current?.Update(Stage.Failed, ex.Message);
+            current?.Update(Stage.Failed, Describe(ex));
             if (current != null) SaveHistory(current);
             StatusLabel.Text = L.RecordingFailed;
             if (!closeAfterRecording) await ShowError(ex);

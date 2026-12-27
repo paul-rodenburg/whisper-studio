@@ -8,7 +8,7 @@ using WinRT.Interop;
 
 namespace WhisperStudio;
 
-public sealed record SavedTranscript(Guid Id, string Path, string Engine, DateTimeOffset SavedAt, bool Recording, bool Complete, Cue[] Cues, Bookmark[]? Bookmarks = null)
+public sealed record SavedTranscript(Guid Id, string Path, string Engine, DateTimeOffset SavedAt, bool Recording, bool Complete, Cue[] Cues, Bookmark[]? Bookmarks = null, JobOptions? Options = null, Dictionary<string,int>? SpeakerColors = null)
 {
     [JsonIgnore] public string Name => System.IO.Path.GetFileName(Path);
     [JsonIgnore] public string Date => SavedAt.LocalDateTime.ToString("g");
@@ -20,9 +20,9 @@ public sealed record SavedTranscript(Guid Id, string Path, string Engine, DateTi
 public sealed partial class MainWindow
 {
 #if SMOKE_TEST
-    private readonly string dataFolder = Path.GetFullPath("artifacts/test-history");
+    private static readonly string dataFolder = Path.GetFullPath("artifacts/test-history");
 #else
-    private readonly string dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Whisper Studio");
+    private static readonly string dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Whisper Studio");
 #endif
     private string Archive => Path.Combine(dataFolder, "History");
     private string Recordings => Path.Combine(dataFolder, "Recordings");
@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         try
         {
             WriteJson(EntryPath(job.Id), new SavedTranscript(job.Id, job.Path, job.Engine, DateTimeOffset.Now,
-                job.Recording, job.Stage == Stage.Complete && !job.Partial, job.Cues.ToArray(), job.Bookmarks.ToArray()));
+                job.Recording, job.Stage == Stage.Complete && !job.Partial, job.Cues.ToArray(), job.Bookmarks.ToArray(), job.Options, job.SpeakerColors));
             job.LastSaved = DateTime.UtcNow;
             if (HistoryPage.Visibility == Visibility.Visible) LoadHistory();
         }
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         var job = jobs.FirstOrDefault(j => j.Id == entry.Id);
         if (job == null)
         {
-            job = new Job(entry.Path) { Id = entry.Id, Engine = entry.Engine, Recording = entry.Recording, Archived = true, Partial = !entry.Complete };
+            job = new Job(entry.Path) { Id = entry.Id, Engine = entry.Engine, Recording = entry.Recording, Archived = true, Partial = !entry.Complete, Options = entry.Options ?? new(), SpeakerColors = entry.SpeakerColors ?? new() };
             foreach (var cue in entry.Cues) job.Cues.Add(cue);
             job.Bookmarks.AddRange(entry.Bookmarks ?? []);
             job.Update(Stage.Complete);
@@ -148,6 +148,7 @@ public sealed partial class MainWindow
         {
             if (jobs.FirstOrDefault(j => j.Id == entry.Id) is Job open) jobs.Remove(open);
             if (recorded) File.Delete(entry.Path);
+            foreach (var version in Versions(entry.Id)) File.Delete(version);
             File.Delete(EntryPath(entry.Id));
             LoadHistory();
             Refresh();
@@ -211,13 +212,24 @@ public sealed partial class MainWindow
     {
         job.Update(Stage.Complete);
         SaveHistory(job);
-        if (!export.Enabled || export.Folder == null || job.Cues.Count == 0) return;
+        var settings = job.Options.ExportFormat is int format
+            ? new ExportOptions(job.Options.ExportFolder ?? export.Folder, format, format >= 0) : export;
+        if (!settings.Enabled || job.Cues.Count == 0) return;
         try
         {
-            string extension = export.Format switch { 1 => ".srt", 2 => ".vtt", _ => ".txt" };
-            await Transcript.SaveUniqueAsync(export.Folder, job.Name, Transcript.Render(job.Cues, extension), extension);
+            if (settings.Folder == null) throw new InvalidOperationException(L.Folder);
+            if (Busy) StatusLabel.Text = $"{L.AutoExport} · {job.Name}";
+            string extension = settings.Format switch { 1 => ".srt", 2 => ".vtt", _ => ".txt" };
+            // A retry after a failed AI step must not export the original twice.
+            if (!job.Exported) await Transcript.SaveUniqueAsync(settings.Folder, job.Name, Transcript.Render(job.Cues, extension), extension);
             job.Exported = true;
+            if (preferences.Translate || preferences.Summarize)
+                await AutoProcess(job, settings.Folder, extension, batch?.Token ?? CancellationToken.None);
             job.Update(Stage.Complete);
+        }
+        catch (OperationCanceledException) when (batch?.IsCancellationRequested == true)
+        {
+            job.Update(Stage.Complete, L.AutoExport + " · " + L.Stopped);
         }
         catch (Exception ex)
         {

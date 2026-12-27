@@ -4,12 +4,16 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using WhisperStudio.Speech;
 
 namespace WhisperStudio;
 
 internal static class InterfaceText
 {
     internal static Labels L => Labels.Current;
+    internal static string U(string key) => L.Ui(key);
+    internal static string Describe(Exception ex) => ex is SpeechException speech
+        ? L.Format(U("Error" + speech.Code), speech.Detail).Trim() : ex.Message;
 }
 
 public sealed partial class MainWindow
@@ -22,11 +26,36 @@ public sealed partial class MainWindow
         new("hi", "हिन्दी"), new("id", "Bahasa Indonesia"), new("pt", "Português"),
         new("es", "Español"), new("ur", "اردو")
     ];
-    private sealed record Appearance(string Language, ElementTheme Theme);
-    private string AppearancePath => Path.Combine(dataFolder, "appearance.json");
+    internal sealed record Appearance(string Language, ElementTheme Theme);
+    private static string AppearancePath => Path.Combine(dataFolder, "appearance.json");
     private bool syncingAppearance;
 
-    private Appearance ReadAppearance()
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool SetProcessPreferredUILanguages(uint flags, string languages, out uint count);
+
+    // Some controls read .pri resources and others, such as the media buttons, use MUI files. Set both.
+    internal static void ApplyControlLanguage(string code)
+    {
+        var tag = code switch
+        {
+            "nl" => "nl-NL", "ar" => "ar-SA", "bn" => "bn-IN", "zh" => "zh-CN", "fr" => "fr-FR", "hi" => "hi-IN",
+            "id" => "id-ID", "pt" => "pt-BR", "es" => "es-ES", "ur" => "ur-PK", _ => "en-US"
+        };
+        SetProcessPreferredUILanguages(8 /* MUI_LANGUAGE_NAME */, tag + "\0en-US\0", out _);
+        try { Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = tag; }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
+    }
+
+    internal static Appearance StartupAppearance()
+    {
+#if SMOKE_TEST
+        if (Environment.GetCommandLineArgs().Contains("--translations-only")) return new("zh", ElementTheme.Default);
+        if (!Environment.GetCommandLineArgs().Contains("--restore-only")) return new("en", ElementTheme.Default);
+#endif
+        return ReadAppearance();
+    }
+
+    private static Appearance ReadAppearance()
     {
         try
         {
@@ -41,10 +70,7 @@ public sealed partial class MainWindow
     private void InitializeAppearance()
     {
         syncingAppearance = true;
-        var saved = ReadAppearance();
-#if SMOKE_TEST
-        if (!Environment.GetCommandLineArgs().Contains("--restore-only")) saved = new("en", ElementTheme.Default);
-#endif
+        var saved = StartupAppearance();
         InterfacePicker.ItemsSource = Interfaces;
         InterfacePicker.SelectedItem = Interfaces.First(i => i.Code == saved.Language);
         ApplyLanguage(saved.Language, saved.Theme);
@@ -76,6 +102,7 @@ public sealed partial class MainWindow
     private void ApplyLanguage(string code, ElementTheme theme)
     {
         L.Switch(code);
+        ApplyControlLanguage(code);
         Root.Language = code;
         Sidebar.FlowDirection = code is "ar" or "ur" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         LanguagePanel.FlowDirection = Sidebar.FlowDirection;
@@ -98,7 +125,9 @@ public sealed partial class MainWindow
                 ApplyLanguage(language.Code, theme);
                 RefreshVersionLabel();
                 if (progressText != null) EtaLabel.Text = progressText();
-                if (updateStatusText != null) UpdateStatus.Text = updateStatusText();
+                RefreshUpdateStatus();
+                RenderTextModels();
+                TranslateStudio();
                 LanguageLabel.Text = SelectedLanguage.Name;
                 foreach (var job in jobs) job.Translate();
                 SyncOptions();
@@ -113,4 +142,3 @@ public sealed partial class MainWindow
         finally { syncingAppearance = false; }
     }
 }
-

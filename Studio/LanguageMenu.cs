@@ -10,7 +10,9 @@ public sealed partial class MainWindow
 {
     private Language whisperLanguage = Language.Whisper[0];
     private Language cohereLanguage = Language.Cohere[0];
-    private Language SelectedLanguage => Model.Family switch
+    private Language SelectedLanguage => DefaultLanguage(Model);
+    private Language DefaultLanguage(Model model) => model.FixedLanguage is string code
+        ? Language.Whisper.First(l => l.Code == code) : model.Family switch
     {
         ModelFamily.Parakeet => Language.Parakeet[0],
         ModelFamily.Cohere => cohereLanguage,
@@ -68,6 +70,7 @@ public sealed partial class MainWindow
 
     private void SelectLanguage(Language language)
     {
+        if (!Model.CanSelectLanguage) return;
         if (Model.Family == ModelFamily.Cohere) cohereLanguage = language;
         else whisperLanguage = language;
         LanguageLabel.Text = language.Name;

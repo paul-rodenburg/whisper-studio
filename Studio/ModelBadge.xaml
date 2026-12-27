@@ -1,0 +1,12 @@
+<UserControl x:Class="WhisperStudio.ModelBadge"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    HorizontalAlignment="Left" VerticalAlignment="Center" IsTabStop="False">
+    <Border Padding="7,2" CornerRadius="5" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+            <FontIcon x:Name="Icon" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+            <TextBlock x:Name="Caption" Grid.Column="1" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+        </Grid>
+    </Border>
+</UserControl>

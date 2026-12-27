@@ -8,6 +8,11 @@ public enum Stage { Waiting, Running, Complete, Stopped, Failed }
 
 public record Bookmark(TimeSpan At, string Note);
 
+// Null inherits the batch value. An empty language means explicit auto-detection.
+public sealed record JobOptions(string? ModelPath = null, string? Language = null, bool? Speakers = null,
+    bool? Cleanup = null, string? Terms = null, TimeSpan Start = default, TimeSpan? End = null,
+    int? ExportFormat = null, string? ExportFolder = null);
+
 public sealed class Job(string path) : INotifyPropertyChanged
 {
     public string Path { get; } = path;
@@ -25,7 +30,21 @@ public sealed class Job(string path) : INotifyPropertyChanged
     public Stage Stage { get; private set; }
     public bool CanRemove => Stage != Stage.Running;
     private TimeSpan? elapsed;
-    public string Status => Stage switch
+    private JobOptions options = new();
+    public JobOptions Options
+    {
+        get => options;
+        set
+        {
+            options = value;
+            Translate();
+            PropertyChanged?.Invoke(this, new(nameof(OptionsIcon)));
+        }
+    }
+    public bool Customized => options != new JobOptions();
+    public string OptionsIcon => Customized ? "\uE713" : "\uE712";
+    public string Status => StageText + (Customized ? $" · {L.FileOptions}" : "");
+    private string StageText => Stage switch
     {
         Stage.Waiting => L.Queued,
         Stage.Failed => Recording ? L.RecordingFailed : L.Failed,
@@ -37,7 +56,12 @@ public sealed class Job(string path) : INotifyPropertyChanged
         Stage.Complete => Cues.Count == 0 ? L.NoSpeech : L.Complete,
         _ => (Recording ? L.Recording : L.Transcribing) + (elapsed is { } time ? $" · {time:hh\\:mm\\:ss}" : "…")
     };
+    public Dictionary<string, int> SpeakerColors { get; set; } = new();
+    public string? Translation { get; set; }
+    public string TranslationExtension { get; set; } = ".txt";
+    public string? Summary { get; set; }
     public bool Exported { get; set; }
+    internal HashSet<string> SavedResults { get; } = [];
     public bool Partial { get; init; }
     internal void Translate() => PropertyChanged?.Invoke(this, new(nameof(Status)));
     public string? Error { get; private set; }

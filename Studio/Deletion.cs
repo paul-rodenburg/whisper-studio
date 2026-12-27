@@ -80,7 +80,10 @@ public sealed partial class MainWindow
 
     private void SaveChanges(Job job, int row = 0, int offset = 0)
     {
+        SaveVersion(job);
+        job.Translation = job.Summary = null;
         job.Exported = false;
+        job.SavedResults.Clear();
         job.Translate();
         SaveHistory(job);
         SaveQueue();

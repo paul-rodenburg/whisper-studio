@@ -11,14 +11,15 @@ public sealed partial class MainWindow
 {
     private sealed record StudioOptions(string Vocabulary = "", bool Cleanup = false,
         string? WatchFolder = null, string LocalModel = "", string? WhisperLanguage = null,
-        string? CohereLanguage = null, bool Speakers = false);
+        string? CohereLanguage = null, bool Speakers = false, string? SpeakerPath = null,
+        string? TranslationModel = null, string? SummaryModel = null);
     private sealed record Preset(string Name, string ModelPath, string? Language, bool Speakers,
-        ExportOptions Export, string Vocabulary, bool Cleanup)
+        ExportOptions Export, string Vocabulary, bool Cleanup, string? SpeakerPath = null)
     {
         public override string ToString() => Name;
     }
     private sealed record PendingJob(Guid Id, string Path, string Engine, Cue[] Cues, Bookmark[] Bookmarks,
-        TimeSpan Position, string? Profile, long Length, DateTime WriteTime);
+        TimeSpan Position, string? Profile, long Length, DateTime WriteTime, JobOptions? Options = null);
 
     private StudioOptions studioOptions = new();
     private List<Preset> presets = [];
@@ -41,6 +42,7 @@ public sealed partial class MainWindow
     private void InitializeWorkflow()
     {
         studioOptions = ReadLocal(StudioOptionsPath, new StudioOptions());
+        SelectSpeaker(studioOptions.SpeakerPath);
         presets = ReadLocal(PresetsPath, new List<Preset>());
         CleanAudio.IsChecked = studioOptions.Cleanup;
         IdentifySpeakers.IsChecked = studioOptions.Speakers;
@@ -55,7 +57,7 @@ public sealed partial class MainWindow
             var job = new Job(item.Path)
             {
                 Id = item.Id, Engine = item.Engine, ResumeAt = item.Position, Profile = item.Profile,
-                SourceLength = item.Length, SourceWriteTime = item.WriteTime
+                SourceLength = item.Length, SourceWriteTime = item.WriteTime, Options = item.Options ?? new()
             };
             foreach (var cue in item.Cues ?? []) job.Cues.Add(cue);
             job.Bookmarks.AddRange(item.Bookmarks ?? []);
@@ -76,7 +78,7 @@ public sealed partial class MainWindow
         studioOptions = studioOptions with
         {
             WhisperLanguage = whisperLanguage.Code, CohereLanguage = cohereLanguage.Code,
-            Cleanup = CleanAudio.IsChecked == true, Speakers = IdentifySpeakers.IsChecked == true
+            Cleanup = CleanAudio.IsChecked == true, SpeakerPath = selectedSpeaker.RemotePath, Speakers = IdentifySpeakers.IsChecked == true
         };
         try { WriteJson(StudioOptionsPath, studioOptions); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -92,7 +94,7 @@ public sealed partial class MainWindow
         {
             var pending = jobs.Where(j => !j.Archived && !j.Recording && j.Stage != Stage.Complete)
                 .Select(j => new PendingJob(j.Id, j.Path, j.Engine, j.Cues.Where(c => c.End <= j.ResumeAt).ToArray(),
-                    j.Bookmarks.ToArray(), j.ResumeAt, j.Profile, j.SourceLength, j.SourceWriteTime)).ToArray();
+                    j.Bookmarks.ToArray(), j.ResumeAt, j.Profile, j.SourceLength, j.SourceWriteTime, j.Options)).ToArray();
             WriteJson(QueuePath, pending);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -106,7 +108,6 @@ public sealed partial class MainWindow
         if (Busy) return;
         var vocab = new TextBox { Header = L.FeatureCustomvocabularyforWhisper, Text = studioOptions.Vocabulary,
             MaxLength = 1000, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 75 };
-        var local = new TextBox { Header = L.FeatureLocalOllamamodel, Text = studioOptions.LocalModel, PlaceholderText = "qwen3:4b" };
         var folder = new TextBox { Header = L.FeatureWatchfolder, Text = studioOptions.WatchFolder ?? "", IsReadOnly = true };
         var choose = new Button { Content = L.Folder };
         var clear = new Button { Content = L.Clear };
@@ -123,14 +124,13 @@ public sealed partial class MainWindow
         };
         clear.Click += (_, _) => folder.Text = "";
         var cleanup = new CheckBox { Content = L.FeatureReducenoiseandnormalizevolume, IsChecked = CleanAudio.IsChecked };
-        var dialog = FeatureDialog(L.FeatureTranscriptionsettings, Fields(vocab, cleanup, folder, choose, clear, local,
-            Message("A watch folder queues stable audio and video files. Translation and summaries use your local Ollama model.")), L.Save);
+        var dialog = FeatureDialog(L.FeatureTranscriptionsettings, Fields(vocab, cleanup, folder, choose, clear, Message(L.WatchHint)), L.Save);
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         try
         {
             string? path = string.IsNullOrWhiteSpace(folder.Text) ? null : folder.Text;
             var next = studioOptions with { Vocabulary = vocab.Text.Trim(), Cleanup = cleanup.IsChecked == true,
-                WatchFolder = path, LocalModel = local.Text.Trim() };
+                WatchFolder = path };
             WriteJson(StudioOptionsPath, next);
             if (!string.Equals(next.WatchFolder, studioOptions.WatchFolder, StringComparison.OrdinalIgnoreCase)) observedFiles.Clear();
             studioOptions = next;
@@ -177,16 +177,17 @@ public sealed partial class MainWindow
         if (result == ContentDialogResult.Secondary && !string.IsNullOrWhiteSpace(name.Text))
         {
             var item = new Preset(name.Text.Trim(), Model.RemotePath, SelectedLanguage.Code,
-                IdentifySpeakers.IsChecked == true, export, studioOptions.Vocabulary, CleanAudio.IsChecked == true);
+                IdentifySpeakers.IsChecked == true, export, studioOptions.Vocabulary, CleanAudio.IsChecked == true, selectedSpeaker.RemotePath);
             var revised = presets.Where(p => !p.Name.Equals(item.Name, StringComparison.OrdinalIgnoreCase)).Append(item).ToList();
             try { WriteJson(PresetsPath, revised); presets = revised; } catch (Exception ex) { await ShowError(ex); }
         }
         else if (result == ContentDialogResult.Primary && list.SelectedItem is Preset chosen)
         {
             if (Speech.Model.All.FirstOrDefault(m => m.RemotePath == chosen.ModelPath) is not Model model) return;
-            ModelPicker.SelectedItem = model;
+            SetModelChoices(model);
+            SelectSpeaker(chosen.SpeakerPath);
             var available = model.Family == ModelFamily.Cohere ? Language.Cohere : Language.Whisper;
-            if (!model.IsParakeet) SelectLanguage(available.FirstOrDefault(l => l.Code == chosen.Language) ?? available[0]);
+            if (model.CanSelectLanguage) SelectLanguage(available.FirstOrDefault(l => l.Code == chosen.Language) ?? available[0]);
             IdentifySpeakers.IsChecked = chosen.Speakers;
             CleanAudio.IsChecked = chosen.Cleanup;
             studioOptions = studioOptions with { Vocabulary = chosen.Vocabulary, Cleanup = chosen.Cleanup };
@@ -218,7 +219,7 @@ public sealed partial class MainWindow
             };
             var play = new Button { Content = L.FeaturePlaycleanedpreview };
             play.Click += (_, _) => { preview.PlaybackSession.Position = TimeSpan.Zero; preview.Play(); };
-            if (await FeatureDialog(L.FeatureAudiocleanup, Fields(Message("Preview up to 12 seconds from the playback position."), play),
+            if (await FeatureDialog(L.FeatureAudiocleanup, Fields(Message(U("CleanupHint")), play),
                     L.FeatureUsecleanup).ShowAsync() == ContentDialogResult.Primary)
             {
                 var options = studioOptions with { Cleanup = true };

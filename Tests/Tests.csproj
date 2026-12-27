@@ -7,4 +7,8 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Speech/Speech.csproj" /></ItemGroup>
+  <ItemGroup><PackageReference Include="Velopack" Version="1.2.161" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Studio/OllamaClient.cs;../Studio/OllamaRuntime.cs;../Studio/OllamaCatalog.cs;../Studio/ReleaseCatalog.cs" />
+  </ItemGroup>
 </Project>

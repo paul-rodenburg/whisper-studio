@@ -13,21 +13,21 @@ public record Cue(TimeSpan Start, TimeSpan End, string Text, string? Speaker = n
 public sealed class Transcriber : IDisposable
 {
     private readonly WhisperFactory? factory;
-    private readonly NativeSpeechModel? cohere;
+    private readonly NativeSpeechModel? nativeRecognizer;
     private readonly NativeSpeechModel? speakers;
     private readonly bool parakeet;
     private readonly string? language;
     private readonly string? vocabulary;
 
-    public Transcriber(Model model, Device device, string? language, bool identifySpeakers = false, string? vocabulary = null)
+    public Transcriber(Model model, Device device, string? language, bool identifySpeakers = false, string? vocabulary = null, Model? speakerModel = null)
     {
         parakeet = model.IsParakeet;
-        this.language = language;
+        this.language = model.FixedLanguage ?? language;
         this.vocabulary = vocabulary;
-        if (model.Family == ModelFamily.Cohere)
+        if (model.UsesSpeechCpp)
         {
-            cohere = new NativeSpeechModel(model.LocalPath, device);
-            speakers = LoadSpeakers(identifySpeakers, device);
+            nativeRecognizer = new NativeSpeechModel(model.LocalPath, device);
+            speakers = LoadSpeakers(identifySpeakers, device, speakerModel ?? Model.Speakers);
             return;
         }
         RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
@@ -41,14 +41,14 @@ public sealed class Transcriber : IDisposable
         if (device.IsGpu && (parakeet ? RuntimeOptions.LoadedParakeetLibrary : RuntimeOptions.LoadedLibrary) != RuntimeLibrary.Vulkan)
         {
             factory.Dispose();
-            throw new InvalidOperationException("Vulkan failed to load. Update the graphics driver or choose CPU.");
+            throw new SpeechException(SpeechError.Driver, device.Name);
         }
-        speakers = LoadSpeakers(identifySpeakers, device);
+        speakers = LoadSpeakers(identifySpeakers, device, speakerModel ?? Model.Speakers);
     }
 
-    private NativeSpeechModel? LoadSpeakers(bool enabled, Device device)
+    private NativeSpeechModel? LoadSpeakers(bool enabled, Device device, Model speakerModel)
     {
-        try { return enabled ? new NativeSpeechModel(Model.Speakers.LocalPath, device) : null; }
+        try { return enabled ? new NativeSpeechModel(speakerModel.LocalPath, device) : null; }
         catch { Dispose(); throw; }
     }
 
@@ -75,9 +75,9 @@ public sealed class Transcriber : IDisposable
             var length = TimeSpan.FromSeconds((double)samples.Length / Media.Rate);
             if (samples.Any(s => Math.Abs(s) > 0.0001f))
             {
-                if (cohere != null)
+                if (nativeRecognizer != null)
                 {
-                    foreach (var cue in cohere.Transcribe(samples, language, offset, length, token)) emit(cue with { Speaker = speaker });
+                    foreach (var cue in nativeRecognizer.Transcribe(samples, language, offset, length, token)) emit(cue with { Speaker = speaker });
                 }
                 else await foreach (var segment in processor!.ProcessAsync(samples, token))
                 {
@@ -92,12 +92,12 @@ public sealed class Transcriber : IDisposable
             offset += length;
             progress(offset);
         }
-        if (offset == TimeSpan.Zero) throw new InvalidDataException("This file has no audio samples.");
+        if (offset == TimeSpan.Zero) throw new SpeechException(SpeechError.Silent);
     }
 
     public void Dispose()
     {
-        cohere?.Dispose();
+        nativeRecognizer?.Dispose();
         speakers?.Dispose();
         factory?.Dispose();
     }

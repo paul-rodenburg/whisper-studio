@@ -32,6 +32,7 @@ public sealed class Labels : INotifyPropertyChanged
 
     private string this[string key] => strings[key];
 
+    internal string Ui(string key) => strings["Studio" + key];
     public string Settings => this[nameof(Settings)];
     public string Appearance => this[nameof(Appearance)];
     public string Theme => this[nameof(Theme)];
@@ -47,6 +48,7 @@ public sealed class Labels : INotifyPropertyChanged
     public string MicTip => this[nameof(MicTip)];
     public string Record => this[nameof(Record)];
     public string Add => this[nameof(Add)];
+    public string Variant => this[nameof(Variant)];
     public string Model => this[nameof(Model)];
     public string Spoken => this[nameof(Spoken)];
     public string SearchLanguages => this[nameof(SearchLanguages)];
@@ -54,6 +56,18 @@ public sealed class Labels : INotifyPropertyChanged
     public string Device => this[nameof(Device)];
     public string Auto => this[nameof(Auto)];
     public string Languages25 => this[nameof(Languages25)];
+    public string FileOptions => this[nameof(FileOptions)];
+    public string BatchDefault => this[nameof(BatchDefault)];
+    public string OnlyThisFile => this[nameof(OnlyThisFile)];
+    public string TranscribeAgain => this[nameof(TranscribeAgain)];
+    public string ResetFile => this[nameof(ResetFile)];
+    public string MoveUp => this[nameof(MoveUp)];
+    public string MoveDown => this[nameof(MoveDown)];
+    public string ShowInFolder => this[nameof(ShowInFolder)];
+    public string FileTerms => this[nameof(FileTerms)];
+    public string FileStart => this[nameof(FileStart)];
+    public string FileEnd => this[nameof(FileEnd)];
+    public string InvalidRange => this[nameof(InvalidRange)];
     public string FileQueue => this[nameof(FileQueue)];
     public string Clear => this[nameof(Clear)];
     public string Remove => this[nameof(Remove)];
@@ -112,7 +126,6 @@ public sealed class Labels : INotifyPropertyChanged
     public string Preparing => this[nameof(Preparing)];
     public string Downloading => this[nameof(Downloading)];
     public string WhisperMode => this[nameof(WhisperMode)];
-    public string ParakeetMode => this[nameof(ParakeetMode)];
     public string CohereMode => this[nameof(CohereMode)];
     public string Ready => this[nameof(Ready)];
     public string AllDone => this[nameof(AllDone)];
@@ -162,7 +175,10 @@ public sealed class Labels : INotifyPropertyChanged
     public string EstimatedFinish => this[nameof(EstimatedFinish)];
     public string TranscribedDuration => this[nameof(TranscribedDuration)];
     public string AppVersion => this[nameof(AppVersion)];
-    public string UpdatesHelp => this[nameof(UpdatesHelp)];
+    public string UpdatesTitle => this[nameof(UpdatesTitle)];
+    public string AutomaticUpdates => this[nameof(AutomaticUpdates)];
+    public string AutomaticUpdatesDescription => this[nameof(AutomaticUpdatesDescription)];
+    public string UpdateLastChecked => this[nameof(UpdateLastChecked)];
     public string AutoUpdateChecks => this[nameof(AutoUpdateChecks)];
     public string CheckUpdates => this[nameof(CheckUpdates)];
     public string ViewReleaseNotes => this[nameof(ViewReleaseNotes)];
@@ -222,7 +238,27 @@ public sealed class Labels : INotifyPropertyChanged
     public string FeatureRetranscribethistimerange => this[nameof(FeatureRetranscribethistimerange)];
     public string FeatureWatchfolder => this[nameof(FeatureWatchfolder)];
     public string FeatureCustomvocabularyforWhisper => this[nameof(FeatureCustomvocabularyforWhisper)];
-    public string FeatureLocalOllamamodel => this[nameof(FeatureLocalOllamamodel)];
+    public string TextModels => this[nameof(TextModels)];
+    public string TextRefresh => this[nameof(TextRefresh)];
+    public string Translation => this[nameof(Translation)];
+    public string TextSummary => this[nameof(TextSummary)];
+    public string ModelSearch => this[nameof(ModelSearch)];
+    public string Recommended => this[nameof(Recommended)];
+    public string Fastest => this[nameof(Fastest)];
+    public string MostAccurate => this[nameof(MostAccurate)];
+    public string ModelGuideHint => this[nameof(ModelGuideHint)];
+    public string ModelTips => this[nameof(ModelTips)];
+    public string NoLocalTag => this[nameof(NoLocalTag)];
+    public string BadTranslation => this[nameof(BadTranslation)];
+    public string CatalogFallback => this[nameof(CatalogFallback)];
+    public string OllamaHint => this[nameof(OllamaHint)];
+    public string OllamaUnavailable => this[nameof(OllamaUnavailable)];
+    public string DeleteOllama => this[nameof(DeleteOllama)];
+    public string ChatRequired => this[nameof(ChatRequired)];
+    public string PickTextModel => this[nameof(PickTextModel)];
+    public string WatchHint => this[nameof(WatchHint)];
+    public string SourceLanguage => this[nameof(SourceLanguage)];
+    public string RunningText => this[nameof(RunningText)];
     public string FeatureReducenoiseandnormalizevolume => this[nameof(FeatureReducenoiseandnormalizevolume)];
     public string FeatureApplypreset => this[nameof(FeatureApplypreset)];
     public string FeatureSavecurrentsettings => this[nameof(FeatureSavecurrentsettings)];

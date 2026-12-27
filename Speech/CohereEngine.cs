@@ -32,7 +32,7 @@ internal sealed partial class NativeSpeechModel : IDisposable
             if (name == $"Vulkan{device.Index}") return name;
             match ??= name;
         }
-        return match ?? throw new InvalidOperationException($"Could not find {device.Name}. Update the Vulkan driver or select CPU.");
+        return match ?? throw new SpeechException(SpeechError.Driver, device.Name);
     }
 
     public List<Cue> Transcribe(float[] samples, string? language, TimeSpan offset, TimeSpan length, CancellationToken token)
@@ -50,7 +50,7 @@ internal sealed partial class NativeSpeechModel : IDisposable
             token.ThrowIfCancellationRequested();
             Check(status);
             var result = speech_request_result(request);
-            if (result == 0) throw new InvalidDataException("Cohere did not return a transcription.");
+            if (result == 0) throw new SpeechException(SpeechError.NoResult);
             var cues = new List<Cue>();
             nuint count = speech_result_segment_count(result);
             for (nuint i = 0; i < count; i++)
@@ -79,7 +79,7 @@ internal sealed partial class NativeSpeechModel : IDisposable
     private static string Utf8(nint ptr) => Marshal.PtrToStringUTF8(ptr) ?? "";
     private static void Check(int status)
     {
-        if (status != 0) throw new InvalidOperationException($"Speech engine ({status}) · {Utf8(speech_last_error())}");
+        if (status != 0) throw new SpeechException(SpeechError.Engine, $"{status} · {Utf8(speech_last_error())}");
     }
 
     // The managed Speech.dll already occupies the upstream DLL's name on Windows.
